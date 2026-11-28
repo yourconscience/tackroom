@@ -79,7 +79,7 @@ TACKROOM_SWIFTBAR_PLAIN=1           # text marks instead of SF Symbols
 TACKROOM_HOME=/path/to/config-root  # the config root, when it is not ~/.agents
 ```
 
-SwiftBar does not pass your shell's variables. Set them on a line near the top of your copy of the script, or with a `<swiftbar.environment>[TACKROOM_BIN=/path/to/tackroom]</swiftbar.environment>` comment, which SwiftBar's README describes under "Other Parameters" and which has not been run here.
+SwiftBar does not pass your shell's variables. Set them on a line near the top of your copy of the script, or with a `<swiftbar.environment>[TACKROOM_BIN=/path/to/tackroom]</swiftbar.environment>` comment, which SwiftBar's README describes under "Other Parameters"; several variables go in one comment, separated by commas.
 
 ## Watch out
 
@@ -88,7 +88,8 @@ SwiftBar does not pass your shell's variables. Set them on a line near the top o
 - Text from your jobs and notes goes into menu lines, where `|` starts a parameter. The script changes `|` to `¦`, `"` to `″` and a leading `-` to `‐`, and turns control characters into spaces. An action takes the job's id and host as separate parameters, and only when they are letters, digits, `.`, `_`, `@` and `-` and do not start with `-`; otherwise the job has no Run now. When the path to `tackroom` has a space or another unusual character, the script shows no actions and says so.
 - A tackroom older than 3.3 does not know `--json`, so the menu shows `This tackroom has no dash --json. It needs tackroom 3.3 or later.` (checked with tackroom 3.2.2). Then the script found an older copy first.
 - The script uses `plutil -extract KEY raw`, which reads nested keys and the length of an array. It was checked on macOS 27.2.1 only.
-- Checked: the script's output for an all-clear answer, failing and warning jobs on this machine and on another host, job names with `|`, quotes and spaces, a missing `tackroom` and a failing one, against a stub `tackroom` that prints a fixed document, with `sh -n` and ShellCheck. Not checked: SwiftBar drawing the menu and running the actions.
+- Checked: the script's output for an all-clear answer, failing and warning jobs on this machine and on another host, job names with `|`, quotes and spaces, a missing `tackroom` and a failing one, against a stub `tackroom` that prints a fixed document, with `sh -n` and ShellCheck. In SwiftBar 2.1.1 on macOS 27.2.1: the mark and the count in the menu bar, the menu for an all-clear answer and for failing jobs, Sync now, Open view and Run now for a job on this machine and on another host with `TACKROOM_HOME` set, Sync now without it, and the settings given in a `<swiftbar.environment>` comment. Not checked: the menu in the light appearance.
+- SwiftBar adds its own lines under the script's: a SwiftBar submenu, the time since the last update, Run in Terminal…, Disable Plugin and About.
 
 ## Not planned
 

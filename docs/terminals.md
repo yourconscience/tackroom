@@ -311,7 +311,7 @@ By default cmux accepts commands only from processes started inside cmux, so run
   - SwiftBar starts plugins with a minimal environment, so the script finds `tackroom` in `$TACKROOM_BIN`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and then `PATH`. It needs only what macOS ships, `plutil` among it, and no `jq`.
   - When `tackroom` is missing or `dash --json` fails, the dropdown is one line that says so.
   - The refresh interval is in the file name: rename `tackroom.5m.sh` to change it.
-- Checked against a stub `tackroom` on macOS 27.2.1, with ShellCheck. SwiftBar itself was not run, so the menu has not been seen drawn.
+- Checked in SwiftBar 2.1.1 on macOS 27.2.1, against a stub `tackroom` and a demo config: the menu and its actions. The recipe lists what was run.
 
 ### Constraint
 
