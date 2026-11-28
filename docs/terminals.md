@@ -308,7 +308,7 @@ By default cmux accepts commands only from processes started inside cmux, so run
   - The item is a mark for the dash's level, a check mark when all is clear, and a warning mark with the number of things that fail or need attention otherwise.
   - The dropdown has the headline and the sentences under it, one row for each job that fails or whose last run failed, with its host when it is not this machine and its result, then Sync now (`tackroom sync`), Open view (`tackroom view`) and Refresh, and the time of the check.
   - Under a launchd job, Run now runs `tackroom cron run [--host HOST] ID`, as the dash's Enter does.
-  - SwiftBar starts plugins with a minimal environment, so the script finds `tackroom` in `$TACKROOM_BIN`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and then `PATH`. It needs only what macOS ships, `plutil` among it, and no `jq`.
+  - SwiftBar runs the script in a login shell, so tackroom sees the `PATH` of `~/.zprofile` and `~/.zshenv`, not of `~/.zshrc`; a harness found only through `~/.zshrc` is left out of the menu. The script takes `tackroom` from `$TACKROOM_BIN`, then `PATH`, then `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. It needs only what macOS ships, `plutil` among it, and no `jq`.
   - When `tackroom` is missing or `dash --json` fails, the dropdown is one line that says so.
   - The refresh interval is in the file name: rename `tackroom.5m.sh` to change it.
 - Checked in SwiftBar 2.1.1 on macOS 27.2.1, against a stub `tackroom` and a demo config: the menu and its actions. The recipe lists what was run.

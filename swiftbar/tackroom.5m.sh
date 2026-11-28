@@ -93,21 +93,20 @@ problem() {
 	exit 0
 }
 
-# SwiftBar starts plugins with a minimal environment, so look in the usual
-# places before PATH.
+# SwiftBar runs the script in a login shell, so PATH is what ~/.zprofile or
+# ~/.zshenv set, without what only ~/.zshrc adds. Take tackroom from
+# TACKROOM_BIN, then PATH, then the usual places.
 bin=
-for candidate in "${TACKROOM_BIN:-}" "$HOME/.local/bin/tackroom" /opt/homebrew/bin/tackroom /usr/local/bin/tackroom; do
+for candidate in "${TACKROOM_BIN:-}" "$(command -v tackroom 2>/dev/null)" "$HOME/.local/bin/tackroom" /opt/homebrew/bin/tackroom /usr/local/bin/tackroom; do
 	if [ -n "$candidate" ] && [ -f "$candidate" ] && [ -x "$candidate" ]; then
 		bin=$candidate
 		break
 	fi
 done
-[ -n "$bin" ] || bin=$(command -v tackroom 2>/dev/null)
 [ -n "$bin" ] || problem 'tackroom not found. Install it, or set TACKROOM_BIN to its path.'
 
-# SwiftBar does not pass the shell's TACKROOM_HOME, and a variable set on a
-# line of this script reaches neither tackroom nor an action. So when it is
-# set here, every tackroom call takes the config as --config.
+# A TACKROOM_HOME set on a line of this script reaches neither tackroom nor an
+# action, so when it is set, every tackroom call takes the config as --config.
 config=
 [ -z "${TACKROOM_HOME:-}" ] || config=$TACKROOM_HOME/tackroom.yaml
 
