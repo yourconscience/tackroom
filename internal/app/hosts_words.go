@@ -51,7 +51,7 @@ func annotateHost(h *hostJSON, version, config, self string, localUncommitted bo
 			setFix("tackroom "+verb, []string{self, verb})
 			return
 		}
-		setFix("ssh "+h.Host+" "+shellJoin([]string{bin})+" "+verb, []string{bin, verb})
+		setFix("ssh "+sshHostWord(h.Host)+" "+shellJoin([]string{bin})+" "+verb, []string{bin, verb})
 	}
 	// The host's config root shares history with this machine's: it is a
 	// clone of the same repo, so it sets up from what this machine pushed.
@@ -80,7 +80,7 @@ func annotateHost(h *hostJSON, version, config, self string, localUncommitted bo
 			case sameRepo:
 				pull := []string{"git", "-C", h.ConfigRoot, "pull", "--ff-only"}
 				setup := []string{bin, "setup"}
-				setFix("ssh "+h.Host+" "+shellJoin([]string{shellJoin(pull) + " && " + shellJoin(setup)}), pull, setup)
+				setFix("ssh "+sshHostWord(h.Host)+" "+shellJoin([]string{shellJoin(pull) + " && " + shellJoin(setup)}), pull, setup)
 			case h.Host != "local":
 				// A bare setup there would start an unrelated config; hosts
 				// setup clones this machine's. Printed, not run by hosts fix.
