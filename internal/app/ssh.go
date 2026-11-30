@@ -24,7 +24,7 @@ func sshOptions(host string) []string {
 	// The socket is named after everything ssh resolves for this host, so two
 	// aliases share a connection only when their whole configuration matches,
 	// and a changed ~/.ssh/config stops using the connection it opened before.
-	resolved, err := exec.Command("ssh", "-G", host).Output()
+	resolved, err := exec.Command("ssh", "-G", "--", host).Output()
 	if err != nil {
 		return opts
 	}
