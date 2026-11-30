@@ -175,7 +175,9 @@ func assembleInventory(cfg config, reports []agentReport, skills map[string]skil
 		for _, agent := range columns {
 			report := byName[agent]
 			targeted := len(server.Agents) == 0 || stringInSlice(normalizeAgentName(agent), server.Agents)
-			row.States[agent] = wiredCell(report, server.Name, server.Enabled, hasMCPSupport(agent), targeted, report.ManagedMCP, report.DriftedMCP, report.MissingMCP, nil)
+			// Sync skips a remote server for a harness tackroom writes none for.
+			supported := hasMCPSupport(agent) && (server.URL == "" || hasRemoteMCPSupport(agent))
+			row.States[agent] = wiredCell(report, server.Name, server.Enabled, supported, targeted, report.ManagedMCP, report.DriftedMCP, report.MissingMCP, nil)
 		}
 		inv.MCP = append(inv.MCP, row)
 	}
