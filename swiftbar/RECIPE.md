@@ -2,6 +2,8 @@
 
 [SwiftBar](https://github.com/swiftbar/SwiftBar) shows the output of a script as an item in the macOS menu bar. `swiftbar/tackroom.5m.sh` is such a script. It runs [`tackroom dash --json`](../docs/terminals.md#as-json) every 5 minutes and shows what [`tackroom dash`](../docs/terminals.md#dash) shows: whether everything is in sync and which scheduled jobs fail. tackroom has no command for it and never edits SwiftBar's settings.
 
+<img src="preview.png" width="245" alt="The tackroom item in the macOS menu bar, open: a warning mark with the number 3, the headline 1 failing, 2 need attention, three jobs with their exit codes, Run now under two of them, then Sync now, Open view and Refresh.">
+
 It needs tackroom 3.3 or later, which added `dash --json`, and only what macOS ships: `/bin/sh`, `plutil`, `sed`, `tr`, `head`, `mktemp` and `date`. SwiftBar runs on macOS 12 and later.
 
 ## What it shows
