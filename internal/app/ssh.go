@@ -24,7 +24,7 @@ func sshOptions(host string) []string {
 	// The socket is named after everything ssh resolves for this host, so two
 	// aliases share a connection only when their whole configuration matches,
 	// and a changed ~/.ssh/config stops using the connection it opened before.
-	resolved, err := exec.Command("ssh", "-G", host).Output()
+	resolved, err := exec.Command("ssh", "-G", "--", host).Output()
 	if err != nil {
 		return opts
 	}
@@ -47,4 +47,15 @@ func sshOptions(host string) []string {
 		"-o", "ServerAliveInterval=5",
 		"-o", "ServerAliveCountMax=2",
 	)
+}
+
+// sshHostWord is host as written in an ssh command tackroom prints for the
+// person to copy: quoted when the shell needs it, and after "--" when it
+// starts with "-", so ssh takes it as a host name there too.
+func sshHostWord(host string) string {
+	word := shellJoin([]string{host})
+	if strings.HasPrefix(host, "-") {
+		return "-- " + word
+	}
+	return word
 }
