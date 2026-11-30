@@ -48,3 +48,14 @@ func sshOptions(host string) []string {
 		"-o", "ServerAliveCountMax=2",
 	)
 }
+
+// sshHostWord is host as written in an ssh command tackroom prints for the
+// person to copy: quoted when the shell needs it, and after "--" when it
+// starts with "-", so ssh takes it as a host name there too.
+func sshHostWord(host string) string {
+	word := shellJoin([]string{host})
+	if strings.HasPrefix(host, "-") {
+		return "-- " + word
+	}
+	return word
+}
