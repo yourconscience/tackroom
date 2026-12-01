@@ -43,7 +43,7 @@ func renderAgy(role Role) (string, error) {
 		for _, tool := range tools {
 			writeYAMLListItem(&b, tool)
 		}
-	} else if noTools(role) {
+	} else if role.Tools != nil {
 		b.WriteString("tools: []\n")
 	}
 	writeGeneratedMarkdownBody(&b, role)

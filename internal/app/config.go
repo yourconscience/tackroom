@@ -126,6 +126,21 @@ func mergeByKey[T any](base []T, overlay []T, key func(T) string) []T {
 	return base
 }
 
+// applyGlobalRolePreset fills empty per-agent RolePreset entries from the
+// merged global RolePreset. Call only on the effective config after layer merge
+// so shared/local files never persist inherited values.
+func applyGlobalRolePreset(cfg *config) {
+	global := agentrole.NormalizePreset(cfg.RolePreset)
+	if global == "" {
+		return
+	}
+	for i := range cfg.Agents {
+		if strings.TrimSpace(cfg.Agents[i].RolePreset) == "" {
+			cfg.Agents[i].RolePreset = global
+		}
+	}
+}
+
 func defaultConfigPath(repoRoot string) string {
 	return filepath.Join(repoRoot, "tackroom.yaml")
 }
@@ -183,12 +198,8 @@ func validateConfig(cfg *config, home string, expand bool) error {
 			}
 		}
 		cfg.Agents[i].RolePreset = agentrole.NormalizePreset(cfg.Agents[i].RolePreset)
-		if cfg.Agents[i].RolePreset != "" {
-			if !agentrole.IsValidPreset(cfg.Agents[i].RolePreset) {
-				return fmt.Errorf("config agent %s role_preset %q is unknown (valid: %s)", cfg.Agents[i].Name, cfg.Agents[i].RolePreset, strings.Join(agentrole.PresetNames(), ", "))
-			}
-		} else if cfg.RolePreset != "" {
-			cfg.Agents[i].RolePreset = cfg.RolePreset
+		if cfg.Agents[i].RolePreset != "" && !agentrole.IsValidPreset(cfg.Agents[i].RolePreset) {
+			return fmt.Errorf("config agent %s role_preset %q is unknown (valid: %s)", cfg.Agents[i].Name, cfg.Agents[i].RolePreset, strings.Join(agentrole.PresetNames(), ", "))
 		}
 	}
 
