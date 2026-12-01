@@ -100,15 +100,15 @@ type externalSkillSource struct {
 }
 
 type agentConfig struct {
-	Name      string         `yaml:"name"`
-	Enabled   bool           `yaml:"enabled"`
-	SkillRoot string         `yaml:"skill_root"`
-	AgentRoot string         `yaml:"agent_root,omitempty"`
+	Name       string         `yaml:"name"`
+	Enabled    bool           `yaml:"enabled"`
+	SkillRoot  string         `yaml:"skill_root"`
+	AgentRoot  string         `yaml:"agent_root,omitempty"`
 	Detect     string         `yaml:"detect,omitempty"`
 	RoleModel  string         `yaml:"role_model,omitempty"`
 	RolePreset string         `yaml:"role_preset,omitempty"`
 	Packages   *[]string      `yaml:"packages,omitempty"`
-	Settings  map[string]any `yaml:"settings,omitempty"`
+	Settings   map[string]any `yaml:"settings,omitempty"`
 }
 
 // publishTarget declares a remote skill registry to push canonical skills to.
