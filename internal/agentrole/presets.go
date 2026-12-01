@@ -107,7 +107,8 @@ func IsValidPreset(name string) bool {
 
 // ApplyPreset resolves a role's model and effort for a harness using a named
 // built-in preset. Explicit per-harness overrides and non-tier exact models on
-// the role always take precedence.
+// the role always take precedence. A preset entry the harness cannot run (see
+// harnessVendor) is skipped.
 func ApplyPreset(role Role, harness string, presetName string) Role {
 	preset, ok := builtinPresets[NormalizePreset(presetName)]
 	if !ok {
@@ -135,8 +136,9 @@ func ApplyPreset(role Role, harness string, presetName string) Role {
 	}
 
 	spec, found := preset.tiers[tier]
+	found = found && harnessRuns(h, spec)
 	if useRoleDefault && preset.roles != nil {
-		if roleSpec, ok := preset.roles[strings.ToLower(strings.TrimSpace(role.Name))]; ok {
+		if roleSpec, ok := preset.roles[strings.ToLower(strings.TrimSpace(role.Name))]; ok && harnessRuns(h, roleSpec) {
 			spec = roleSpec
 			found = true
 		}
@@ -161,6 +163,20 @@ func defaultTierForRole(name string) string {
 	default:
 		return "balanced"
 	}
+}
+
+// harnessVendor names the provider of the only models a harness runs. A preset
+// entry from another provider is skipped there, so the role keeps what that
+// harness does with a tier.
+var harnessVendor = map[string]string{
+	"claude": "anthropic",
+	"codex":  "openai",
+	"grok":   "x-ai",
+}
+
+func harnessRuns(harness string, spec PresetSpec) bool {
+	vendor, ok := harnessVendor[harness]
+	return !ok || vendor == spec.Provider
 }
 
 func formatPresetModel(harness string, spec PresetSpec) string {

@@ -138,6 +138,8 @@ Skills go to `~/.gemini/config/skills`, roles to `~/.gemini/config/agents/<name>
 
 Antigravity CLI also reads `~/.gemini/skills`, where releases that supported Gemini CLI could mirror your skills. tackroom no longer writes there and does not clean it up. `tackroom doctor` warns when a skill is in more than one global root `agy` loads (`~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`).
 
+A config written before tackroom 3.4 keeps `skill_root: ~/.gemini/antigravity-cli/skills` for `agy` and has no `agent_root`, so it gets no roles. Run `tackroom setup` again to add `agent_root: ~/.gemini/config/agents`, or add the line yourself; `setup` leaves the `skill_root` you have.
+
 ### Devin
 
 Devin means Devin CLI and the Devin Local agent in Devin Desktop (formerly Windsurf), which share one configuration in `~/.config/devin`. It is detected by `devin` on `PATH`, so Devin Desktop without the CLI installed is not detected.

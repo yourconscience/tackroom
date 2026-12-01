@@ -145,6 +145,7 @@ Agent roles are canonical Markdown files under `~/.agents/agents/` and render to
 - Cursor: `~/.cursor/agents/<name>.md`
 - GitHub Copilot CLI: `~/.copilot/agents/<name>.agent.md`
 - Grok Build: `~/.grok/agents/<name>.md`
+- Antigravity: `~/.gemini/config/agents/<name>.md`
 
 Pi always has managed skills. With `pi-subagents` installed, tackroom renders canonical roles into Pi's user agent directory. It patches canonical and Agent Plugin MCP entries into `~/.pi/agent/mcp.json`, which Pi 1.0 and later read natively (older Pi needs `pi-mcp-adapter`). Put pinned package sources under the Pi target's `packages` list to make `sync` reconcile `~/.pi/agent/settings.json`; Pi installs missing declared packages at startup. Tackroom does not install the Pi executable. The role files remain inert without `pi-subagents`. OMP is a separate target.
 
@@ -247,7 +248,7 @@ tackroom view --ssh-host me@box                      # remote: print an ssh -L t
 | Grok Build | yes | yes | yes, `~/.grok/config.toml` | yes, `~/.grok/hooks/tackroom.json` |
 | Devin | yes | no | yes, `~/.config/devin/mcp_config.json` | no; Devin loads Claude Code's hooks itself |
 | Kiro | yes | no | yes, `~/.kiro/settings/mcp.json` | no, not written yet |
-| Antigravity CLI | yes | no | yes, `~/.gemini/config/mcp_config.json` | yes, `~/.gemini/config/hooks.json` |
+| Antigravity CLI | yes | yes | yes, `~/.gemini/config/mcp_config.json` | yes, `~/.gemini/config/hooks.json` |
 | DeepSeek Harness | yes | no | yes, `tackroom-mcp-*` rows in `~/.dsh/cordis.patch.yml` | no |
 | Amp | yes, config-driven | no | yes, `amp.mcpServers` in Amp settings | no |
 
