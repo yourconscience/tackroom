@@ -31,10 +31,9 @@ func renderCodex(role Role) (string, error) {
 }
 
 func codexModelFor(model string) string {
-	switch strings.ToLower(strings.TrimSpace(model)) {
-	case "", "haiku", "sonnet", "opus":
+	trimmed := strings.TrimSpace(model)
+	if trimmed == "" || canonicalModelTier(trimmed) {
 		return ""
-	default:
-		return strings.TrimSpace(model)
 	}
+	return trimmed
 }

@@ -41,41 +41,61 @@ You review code changes. Report findings; do not edit files.
 | GitHub Copilot CLI | Markdown | `~/.copilot/agents/<name>.agent.md` |
 | Grok Build | Markdown | `~/.grok/agents/<name>.md` |
 | Gemini CLI | Markdown, `kind: local` | `~/.gemini/agents/<name>.md` |
+| Antigravity | Markdown | `~/.gemini/config/agents/<name>.md` |
 | Kimi Code | Markdown | `~/.kimi-code/agents/<name>.md` |
 
 Paths follow each harness's `agent_root` in `tackroom.yaml`.
 
-- Amp, Antigravity CLI, Devin and DeepSeek Harness have no role surface tackroom can render, so it writes them none.
+- Amp, Devin and DeepSeek Harness have no role surface tackroom can render, so it writes them none.
 - Devin loads the role files in `~/.agents/agents/` itself when that is your config root, with their tool names as written ([harnesses.md](harnesses.md#devin)).
 - Pi role files do nothing unless the `pi-subagents` package is installed; declare it under the Pi agent's `packages:` in `tackroom.yaml`.
 
 ## Choose a model
 
-`model` takes a tier (`haiku`, `sonnet`, `opus`) or an exact id. Each harness handles a tier differently:
+`model` takes a vendor-neutral tier (`fast`, `balanced`, `strong`), an Anthropic tier alias (`haiku`, `sonnet`, `opus`), or an exact id. Without a `role_preset`, each harness handles a tier differently:
 
 | Harness | A tier becomes | Exact override |
 |---|---|---|
-| Claude Code | written as given | `claude.model` |
+| Claude Code | `haiku`, `sonnet`, or `opus` | `claude.model` |
+| Antigravity | `flash`, `inherit`, or `pro` | `agy.model` |
 | Factory Droid | `custom:gpt-5.5(low)`, `(medium)` or `(high)`; no model gives `inherit` | `droid.model` |
 | Codex | omitted, so Codex uses its own default | `codex.model` |
-| OMP | written as given | `omp.model` |
+| OMP | `haiku`, `sonnet`, or `opus` | `omp.model` |
 | Pi, OpenCode, GitHub Copilot CLI, Grok Build, Gemini CLI | omitted, so the harness inherits | `pi.model`, `opencode.model`, `copilot.model`, `grok.model`, `gemini.model` |
 | Cursor, Qwen Code | `inherit` | `cursor.model`, `qwen.model` |
 | Kimi Code | no model is written | none |
 
-An exact id in `model` is passed through to every harness except Kimi Code. To pin one model for all roles that declare none, set `role_model` on the agent entry in `tackroom.yaml`; a role's own `model` or per-harness override always wins.
+An exact id in `model` is passed through to every harness except Kimi Code and Antigravity (Antigravity `agent.md` only accepts tier names unless set explicitly under `agy.model`).
 
-Other per-harness keys: `codex.model_reasoning_effort`, `omp.thinking-level`, `pi.thinking`, `droid.reasoning_effort`, `droid.tools`, `opencode.temperature`, `opencode.mode`, `qwen.approval_mode`, `qwen.tools`, `cursor.readonly`, `gemini.tools`.
+### Model family presets (`role_preset`)
+
+Set `role_preset` at the top level of `tackroom.yaml` (or `tackroom.local.yaml`) or on an individual agent entry to resolve canonical tiers (and roles with no `model:`) to a model family:
+
+| Preset | `fast` | `balanced` | `strong` | Role defaults (when `model:` is omitted) |
+|---|---|---|---|---|
+| `anthropic` | `claude-haiku-5-5` (`low`) | `claude-sonnet-5-5` (`medium`) | `claude-opus-5-5` (`high`) | tier by role |
+| `openai` | `gpt-5.6-luna` (`low`) | `gpt-6-luna` (`medium`) | `gpt-6.1-sol` (`high`) | tier by role |
+| `google` | `gemini-4-hydrogen` (`low`) | `gemini-4-carbon` (`medium`) | `gemini-4-neon` (`high`) | tier by role |
+| `grok` | `grok-4.5` (`low`) | `grok-4.6` (`medium`) | `grok-4.7` (`high`) | tier by role |
+| `deepseek` | `deepseek-v4.1-flash` (`low`) | `deepseek-v4-flash` (`high`) | `deepseek-v4-pro` (`high`) | tier by role |
+| `chinese` | `deepseek-v4.1-flash` (`low`) | `glm-5.3` (`high`) | `kimi-k3.1-pro` (`high`) | `researcher` → `qwen4-max`, `reviewer` → `deepseek-v4-pro` |
+| `us` | `gemini-4-hydrogen` (`low`) | `claude-sonnet-5-5` (`medium`) | `claude-opus-5-5` (`high`) | `reviewer` → `gpt-6.1-sol`, `researcher` → `gemini-4-neon` |
+
+Multi-provider harnesses (`omp`, `opencode`, `pi`) receive `provider/model` ids; single-provider harnesses receive bare model ids; Antigravity maps tiers to `flash` / `inherit` / `pro`. When a role leaves `model:` unset, `architect` and `reviewer` default to `strong`, `evaluator` / `explore` / `quick_task` to `fast`, and other roles to `balanced`. A role's own exact `model:` or per-harness override always wins over `role_preset`, and `role_preset` wins over `role_model`.
+
+To pin one model for all roles that declare none without a preset, set `role_model` on the agent entry in `tackroom.yaml`; a role's own `model` or per-harness override always wins.
+
+Other per-harness keys: `agy.tools`, `agy.main_agent`, `agy.subagent`, `agy.command_execution_policy`, `codex.model_reasoning_effort`, `omp.thinking-level`, `pi.thinking`, `droid.reasoning_effort`, `droid.tools`, `opencode.temperature`, `opencode.mode`, `qwen.approval_mode`, `qwen.tools`, `cursor.readonly`, `gemini.tools`.
 
 ## Tools
 
 Canonical tool names are mapped per harness. Claude Code and Grok Build keep the names as written (Grok Build resolves them itself).
 
-Gemini CLI, Qwen Code, GitHub Copilot CLI, Pi, OMP, Factory Droid and Kimi Code get their own built-in names, for example `read_file`, `replace` and `run_shell_command` for Gemini CLI, and `read`, `edit` and `execute` for GitHub Copilot CLI. Names without an equivalent are dropped; Factory Droid falls back to read-only tools when none map.
+Antigravity, Gemini CLI, Qwen Code, GitHub Copilot CLI, Pi, OMP, Factory Droid and Kimi Code get their own built-in names, for example `read_file`, `edit_file`, `write_file`, `run_command` and `search_web` for Antigravity, `read_file`, `replace` and `run_shell_command` for Gemini CLI, and `read`, `edit` and `execute` for GitHub Copilot CLI. Names without an equivalent are dropped; Factory Droid falls back to read-only tools when none map.
 
 Kimi Code grants every tool to an agent with no `tools` key, so a role whose tools all lack a Kimi Code equivalent fails to render instead of widening. Cursor has no per-agent tool list; `cursor.readonly: true` is its only restriction.
 
 `tools: []` (or `tools: ""`) gives a role no tools, for example a judge that only reads the text it is given. Leaving `tools` out gives the harness default, which is usually every tool.
 
-- Claude Code, GitHub Copilot CLI, Gemini CLI, Kimi Code and OMP get `tools: []`, and Pi gets a bare `tools:`.
+- Antigravity, Claude Code, GitHub Copilot CLI, Gemini CLI, Kimi Code and OMP get `tools: []`, and Pi gets a bare `tools:`.
 - Codex, Cursor, Factory Droid, OpenCode, Qwen Code and Grok Build have no way to give an agent no tools, so their copy of such a role gets that harness's default.

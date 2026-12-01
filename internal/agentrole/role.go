@@ -41,6 +41,7 @@ type Role struct {
 	Copilot      CopilotOptions  `yaml:"copilot"`
 	Grok         GrokOptions     `yaml:"grok"`
 	Gemini       GeminiOptions   `yaml:"gemini"`
+	Agy          AgyOptions      `yaml:"agy"`
 }
 
 type ClaudeOptions struct {
@@ -98,6 +99,14 @@ type GeminiOptions struct {
 	Tools []string `yaml:"tools"`
 }
 
+type AgyOptions struct {
+	Model                  string   `yaml:"model,omitempty"`
+	Tools                  []string `yaml:"tools,omitempty"`
+	MainAgent              *bool    `yaml:"main_agent,omitempty"`
+	Subagent               *bool    `yaml:"subagent,omitempty"`
+	CommandExecutionPolicy string   `yaml:"command_execution_policy,omitempty"`
+}
+
 // Renderer is a harness projection of a canonical role.
 type Renderer interface {
 	Extension() string
@@ -124,6 +133,7 @@ var renderers = map[string]Renderer{
 	"copilot":   renderer{extension: ".agent.md", render: renderCopilot},
 	"grok":      renderer{extension: ".md", render: renderGrok},
 	"gemini":    renderer{extension: ".md", render: renderGemini},
+	"agy":       renderer{extension: ".md", render: renderAgy},
 	"kimi":      renderer{extension: ".md", render: renderKimi},
 }
 
@@ -148,6 +158,13 @@ func writeYAMLScalar(b *strings.Builder, key, value string) {
 	b.WriteString(key)
 	b.WriteString(": ")
 	b.WriteString(strconv.Quote(value))
+	b.WriteString("\n")
+}
+
+func writeYAMLBool(b *strings.Builder, key string, value bool) {
+	b.WriteString(key)
+	b.WriteString(": ")
+	b.WriteString(strconv.FormatBool(value))
 	b.WriteString("\n")
 }
 
@@ -182,12 +199,20 @@ func writeGeneratedMarkdownBody(b *strings.Builder, role Role) {
 	b.WriteString("\n")
 }
 
-func canonicalModelTier(model string) bool {
+func normalizeModelTier(model string) string {
 	switch strings.ToLower(strings.TrimSpace(model)) {
-	case "haiku", "sonnet", "opus":
-		return true
+	case "fast", "haiku":
+		return "fast"
+	case "balanced", "sonnet":
+		return "balanced"
+	case "strong", "opus":
+		return "strong"
 	}
-	return false
+	return ""
+}
+
+func canonicalModelTier(model string) bool {
+	return normalizeModelTier(model) != ""
 }
 
 // noTools reports a role that grants no tools, as opposed to one that leaves

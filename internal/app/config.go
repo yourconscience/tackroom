@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/yourconscience/tackroom/internal/agentrole"
 )
 
 func loadContext(opts runOptions) (string, string, config, []agentConfig, error) {
@@ -65,6 +67,9 @@ func mergeConfig(base *config, overlay config) {
 	if overlay.PeriodicSync != nil {
 		base.PeriodicSync = overlay.PeriodicSync
 	}
+	if strings.TrimSpace(overlay.RolePreset) != "" {
+		base.RolePreset = overlay.RolePreset
+	}
 	if overlay.Instructions != nil {
 		base.Instructions = append([]string(nil), overlay.Instructions...)
 	}
@@ -121,6 +126,21 @@ func mergeByKey[T any](base []T, overlay []T, key func(T) string) []T {
 	return base
 }
 
+// applyGlobalRolePreset fills empty per-agent RolePreset entries from the
+// merged global RolePreset. Call only on the effective config after layer merge
+// so shared/local files never persist inherited values.
+func applyGlobalRolePreset(cfg *config) {
+	global := agentrole.NormalizePreset(cfg.RolePreset)
+	if global == "" {
+		return
+	}
+	for i := range cfg.Agents {
+		if strings.TrimSpace(cfg.Agents[i].RolePreset) == "" {
+			cfg.Agents[i].RolePreset = global
+		}
+	}
+}
+
 func defaultConfigPath(repoRoot string) string {
 	return filepath.Join(repoRoot, "tackroom.yaml")
 }
@@ -128,6 +148,10 @@ func defaultConfigPath(repoRoot string) string {
 func validateConfig(cfg *config, home string, expand bool) error {
 	if cfg.Version == 0 {
 		cfg.Version = 1
+	}
+	cfg.RolePreset = agentrole.NormalizePreset(cfg.RolePreset)
+	if cfg.RolePreset != "" && !agentrole.IsValidPreset(cfg.RolePreset) {
+		return fmt.Errorf("config role_preset %q is unknown (valid: %s)", cfg.RolePreset, strings.Join(agentrole.PresetNames(), ", "))
 	}
 
 	seen := make(map[string]struct{})
@@ -172,6 +196,10 @@ func validateConfig(cfg *config, home string, expand bool) error {
 			if err := validateAgentSettings(cfg.Agents[i]); err != nil {
 				return err
 			}
+		}
+		cfg.Agents[i].RolePreset = agentrole.NormalizePreset(cfg.Agents[i].RolePreset)
+		if cfg.Agents[i].RolePreset != "" && !agentrole.IsValidPreset(cfg.Agents[i].RolePreset) {
+			return fmt.Errorf("config agent %s role_preset %q is unknown (valid: %s)", cfg.Agents[i].Name, cfg.Agents[i].RolePreset, strings.Join(agentrole.PresetNames(), ", "))
 		}
 	}
 
