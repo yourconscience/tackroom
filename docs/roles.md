@@ -78,8 +78,8 @@ Set `role_preset` at the top level of `tackroom.yaml` (or `tackroom.local.yaml`)
 | `google` | `gemini-4-hydrogen` (`low`) | `gemini-4-carbon` (`medium`) | `gemini-4-neon` (`high`) | tier by role |
 | `grok` | `grok-4.5` (`low`) | `grok-4.6` (`medium`) | `grok-4.7` (`high`) | tier by role |
 | `deepseek` | `deepseek-v4.1-flash` (`low`) | `deepseek-v4-flash` (`high`) | `deepseek-v4-pro` (`high`) | tier by role |
-| `chinese-only` | `deepseek-v4.1-flash` (`low`) | `glm-5.3` (`high`) | `kimi-k3.1-pro` (`high`) | `researcher` → `qwen4-max`, `reviewer` → `deepseek-v4-pro` |
-| `mixed` | `gemini-4-hydrogen` (`low`) | `claude-sonnet-5-5` (`medium`) | `claude-opus-5-5` (`high`) | `reviewer` → `gpt-6.1-sol`, `researcher` → `gemini-4-neon` |
+| `chinese` | `deepseek-v4.1-flash` (`low`) | `glm-5.3` (`high`) | `kimi-k3.1-pro` (`high`) | `researcher` → `qwen4-max`, `reviewer` → `deepseek-v4-pro` |
+| `us` | `gemini-4-hydrogen` (`low`) | `claude-sonnet-5-5` (`medium`) | `claude-opus-5-5` (`high`) | `reviewer` → `gpt-6.1-sol`, `researcher` → `gemini-4-neon` |
 
 Multi-provider harnesses (`omp`, `opencode`, `pi`) receive `provider/model` ids; single-provider harnesses receive bare model ids; Antigravity maps tiers to `flash` / `inherit` / `pro`. When a role leaves `model:` unset, `architect` and `reviewer` default to `strong`, `evaluator` / `explore` / `quick_task` to `fast`, and other roles to `balanced`. A role's own exact `model:` or per-harness override always wins over `role_preset`, and `role_preset` wins over `role_model`.
 

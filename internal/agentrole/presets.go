@@ -22,8 +22,8 @@ var presetOrder = []string{
 	"google",
 	"grok",
 	"deepseek",
-	"chinese-only",
-	"mixed",
+	"chinese",
+	"us",
 }
 
 // builtinPresets holds the built-in model family presets for role rendering.
@@ -63,7 +63,7 @@ var builtinPresets = map[string]modelPreset{
 			"strong":   {Provider: "deepseek", Model: "deepseek-v4-pro", Effort: "high"},
 		},
 	},
-	"chinese-only": {
+	"chinese": {
 		tiers: map[string]PresetSpec{
 			"fast":     {Provider: "deepseek", Model: "deepseek-v4.1-flash", Effort: "low"},
 			"balanced": {Provider: "z-ai", Model: "glm-5.3", Effort: "high"},
@@ -74,7 +74,7 @@ var builtinPresets = map[string]modelPreset{
 			"reviewer":   {Provider: "deepseek", Model: "deepseek-v4-pro", Effort: "high"},
 		},
 	},
-	"mixed": {
+	"us": {
 		tiers: map[string]PresetSpec{
 			"fast":     {Provider: "google", Model: "gemini-4-hydrogen", Effort: "low"},
 			"balanced": {Provider: "anthropic", Model: "claude-sonnet-5-5", Effort: "medium"},
