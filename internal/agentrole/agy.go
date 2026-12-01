@@ -1,6 +1,9 @@
 package agentrole
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // agyToolMapping maps canonical (Claude) tool names to the tool names an
 // Antigravity custom agent takes in `tools`. The names and the mapping are the
@@ -40,6 +43,11 @@ func renderAgy(role Role) (string, error) {
 			tools = agyAllTools
 		} else {
 			tools = mappedTools(role.Tools, agyToolMapping)
+			// The guide maps Bash to run_command and manage_task, which
+			// handles the commands run_command starts in the background.
+			if slices.Contains(tools, "run_command") {
+				tools = append(tools, "manage_task")
+			}
 		}
 	}
 
