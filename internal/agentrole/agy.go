@@ -33,8 +33,9 @@ func renderAgy(role Role) (string, error) {
 	if model == "" {
 		model = agyModelFor(role.Model)
 	}
+	// An empty agy.tools is a choice of no tools, not a missing override.
 	tools := role.Agy.Tools
-	if len(tools) == 0 {
+	if tools == nil {
 		if role.Tools == nil {
 			tools = agyAllTools
 		} else {
@@ -59,7 +60,7 @@ func renderAgy(role Role) (string, error) {
 		for _, tool := range tools {
 			writeYAMLListItem(&b, tool)
 		}
-	} else if role.Tools != nil {
+	} else {
 		b.WriteString("tools: []\n")
 	}
 	writeGeneratedMarkdownBody(&b, role)

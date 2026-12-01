@@ -99,7 +99,7 @@ Antigravity, Gemini CLI, Qwen Code, GitHub Copilot CLI, Pi, OMP, Factory Droid a
 
 Kimi Code grants every tool to an agent with no `tools` key, so a role whose tools all lack a Kimi Code equivalent fails to render instead of widening. Cursor has no per-agent tool list; `cursor.readonly: true` is its only restriction.
 
-`tools: []` (or `tools: ""`) gives a role no tools, for example a judge that only reads the text it is given. Leaving `tools` out gives the harness default, which is usually every tool. Antigravity gives an agent without `tools` only a small read-only set, so there a role that leaves `tools` out gets `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task` and `search_web` written.
+`tools: []` (or `tools: ""`) gives a role no tools, for example a judge that only reads the text it is given. `agy.tools: []` does that for the Antigravity copy alone. Leaving `tools` out gives the harness default, which is usually every tool. Antigravity gives an agent without `tools` only a small read-only set, so there a role that leaves `tools` out gets `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task` and `search_web` written.
 
 - Antigravity, Claude Code, GitHub Copilot CLI, Gemini CLI, Kimi Code and OMP get `tools: []`, and Pi gets a bare `tools:`.
 - Codex, Cursor, Factory Droid, OpenCode, Qwen Code and Grok Build have no way to give an agent no tools, so their copy of such a role gets that harness's default.
