@@ -135,6 +135,8 @@ MCP servers are written as `tackroom-mcp-<name>` rows in `~/.dsh/cordis.patch.ym
 
 Skills go to `~/.gemini/config/skills`, roles to `~/.gemini/config/agents/<name>.md`, MCP servers to `~/.gemini/config/mcp_config.json`, and hooks to `~/.gemini/config/hooks.json`. Both Antigravity App (2.0) and Antigravity CLI (`agy`) read `~/.gemini/config/`, while Gemini CLI reads none of those files. Only stdio MCP servers are written, and hooks cover `SessionStart`, `Stop`, `PreToolUse` and `PostToolUse`. It shares `~/.gemini/GEMINI.md` with Gemini CLI. `tackroom doctor` warns if any skill appears in more than one global root loaded by `agy` (`~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`).
 
+A config written before tackroom 3.4 keeps `skill_root: ~/.gemini/antigravity-cli/skills` for `agy` and has no `agent_root`, so it gets no roles. Run `tackroom setup` again to add `agent_root: ~/.gemini/config/agents`, or add the line yourself; `setup` leaves the `skill_root` you have.
+
 ### Devin
 
 Devin means Devin CLI and the Devin Local agent in Devin Desktop (formerly Windsurf), which share one configuration in `~/.config/devin`. It is detected by `devin` on `PATH`, so Devin Desktop without the CLI installed is not detected.

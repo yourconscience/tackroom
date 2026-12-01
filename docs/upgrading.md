@@ -2,6 +2,15 @@
 
 What changed in each release since 2.0, newest first, with what to do on every machine that shares your config root, and how to move from dotagents. How to install a new release is in [Upgrade](setup.md#upgrade).
 
+## To 3.4
+
+To get roles in Antigravity on a machine with an existing config, run `tackroom setup` again there, or add `agent_root: ~/.gemini/config/agents` to the `agy` agent in `tackroom.yaml`.
+
+- New: roles for Antigravity. A role is written to `~/.gemini/config/agents/<name>.md`, which Antigravity App and Antigravity CLI (`agy`) both read. A tier becomes `flash`, `inherit` or `pro`, and tools become `read_file`, `edit_file`, `write_file`, `run_command` and `search_web`. A role that leaves `tools` out gets all of them written, because Antigravity gives an agent without `tools` only a small read-only set. See [roles.md](roles.md).
+- New: `role_preset` in `tackroom.yaml`, for the whole config or for one agent, resolves the tiers `fast`, `balanced` and `strong`, and roles with no `model`, to one model family: `anthropic`, `openai`, `google`, `grok`, `deepseek`, `chinese` or `us`. Claude Code, Codex, Gemini CLI and Grok Build skip a preset entry from another vendor. See [roles.md](roles.md#model-family-presets-role_preset).
+- New: `model` in a role takes the vendor-neutral tiers `fast`, `balanced` and `strong`, next to `haiku`, `sonnet` and `opus`.
+- Changed: a new config gives Antigravity `skill_root: ~/.gemini/config/skills`, the root Antigravity App and `agy` share, in place of `~/.gemini/antigravity-cli/skills`. An existing config keeps the root it has. `tackroom doctor` warns when a skill is in more than one root `agy` loads ([harnesses.md](harnesses.md#antigravity)).
+
 ## To 3.3
 
 Nothing to migrate by hand.

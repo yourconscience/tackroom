@@ -2,17 +2,29 @@ package agentrole
 
 import "strings"
 
-// agyToolMapping maps canonical (Claude) tool names to Antigravity's verified
-// built-in tool names (https://antigravity.google/docs/subagents). Unmapped
-// names such as Glob or Grep are dropped because Antigravity docs warn that
-// unknown tool names can hang a subagent.
+// agyToolMapping maps canonical (Claude) tool names to the tool names an
+// Antigravity custom agent takes in `tools`. The names and the mapping are the
+// ones Antigravity CLI's own guide for importing Claude Code subagents gives
+// (agy 1.5.19); https://antigravity.google/docs/subagents names read_file,
+// edit_file, write_file and run_command. Names without an equivalent are
+// dropped, because an unknown tool name can hang a subagent.
 var agyToolMapping = map[string]string{
 	"bash":      "run_command",
 	"edit":      "edit_file",
+	"glob":      "read_file",
+	"grep":      "read_file",
+	"multiedit": "edit_file",
 	"read":      "read_file",
+	"webfetch":  "search_web",
 	"websearch": "search_web",
 	"write":     "write_file",
 }
+
+// agyAllTools is what that guide writes for an agent that had no tools key,
+// meaning every tool. Antigravity gives an agent without `tools` only a small
+// read-only set (checked in agy 1.5.19: no edit_file, write_file or
+// run_command).
+var agyAllTools = []string{"read_file", "edit_file", "write_file", "run_command", "manage_task", "search_web"}
 
 // renderAgy writes an Antigravity custom agent (~/.gemini/config/agents/<name>.md),
 // shared by both Antigravity App and Antigravity CLI (agy).
@@ -23,7 +35,11 @@ func renderAgy(role Role) (string, error) {
 	}
 	tools := role.Agy.Tools
 	if len(tools) == 0 {
-		tools = mappedTools(role.Tools, agyToolMapping)
+		if role.Tools == nil {
+			tools = agyAllTools
+		} else {
+			tools = mappedTools(role.Tools, agyToolMapping)
+		}
 	}
 
 	var b strings.Builder

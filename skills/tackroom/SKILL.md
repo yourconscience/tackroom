@@ -248,7 +248,7 @@ tackroom view --ssh-host me@box                      # remote: print an ssh -L t
 | Grok Build | yes | yes | yes, `~/.grok/config.toml` | yes, `~/.grok/hooks/tackroom.json` |
 | Devin | yes | no | yes, `~/.config/devin/mcp_config.json` | no; Devin loads Claude Code's hooks itself |
 | Gemini CLI | yes | yes | yes, `~/.gemini/settings.json` | yes, `~/.gemini/settings.json` |
-| Antigravity CLI | yes | no | yes, `~/.gemini/config/mcp_config.json` | yes, `~/.gemini/config/hooks.json` |
+| Antigravity CLI | yes | yes | yes, `~/.gemini/config/mcp_config.json` | yes, `~/.gemini/config/hooks.json` |
 | DeepSeek Harness | yes | no | yes, `tackroom-mcp-*` rows in `~/.dsh/cordis.patch.yml` | no |
 | Amp | yes, config-driven | no | yes, `amp.mcpServers` in Amp settings | no |
 
