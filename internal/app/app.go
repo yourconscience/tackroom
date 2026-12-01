@@ -54,6 +54,10 @@ type config struct {
 	// defaults to true; only an explicit false disables it and silences the
 	// "periodic sync is off" warning. The per-machine local overlay wins.
 	PeriodicSync *bool `yaml:"periodic_sync,omitempty"`
+	// RolePreset picks a built-in model family preset (anthropic, openai,
+	// google, grok, deepseek, chinese, us) for rendered roles across
+	// agents that do not set their own role_preset.
+	RolePreset string `yaml:"role_preset,omitempty"`
 }
 
 type uiConfig struct {
@@ -96,14 +100,15 @@ type externalSkillSource struct {
 }
 
 type agentConfig struct {
-	Name      string         `yaml:"name"`
-	Enabled   bool           `yaml:"enabled"`
-	SkillRoot string         `yaml:"skill_root"`
-	AgentRoot string         `yaml:"agent_root,omitempty"`
-	Detect    string         `yaml:"detect,omitempty"`
-	RoleModel string         `yaml:"role_model,omitempty"`
-	Packages  *[]string      `yaml:"packages,omitempty"`
-	Settings  map[string]any `yaml:"settings,omitempty"`
+	Name       string         `yaml:"name"`
+	Enabled    bool           `yaml:"enabled"`
+	SkillRoot  string         `yaml:"skill_root"`
+	AgentRoot  string         `yaml:"agent_root,omitempty"`
+	Detect     string         `yaml:"detect,omitempty"`
+	RoleModel  string         `yaml:"role_model,omitempty"`
+	RolePreset string         `yaml:"role_preset,omitempty"`
+	Packages   *[]string      `yaml:"packages,omitempty"`
+	Settings   map[string]any `yaml:"settings,omitempty"`
 }
 
 // publishTarget declares a remote skill registry to push canonical skills to.
@@ -643,6 +648,10 @@ func parseCronFlags(args []string) (cronOptions, error) {
 	if err := fs.Parse(args); err != nil {
 		return cronOptions{}, err
 	}
+	// Bare `cron` installs the sync job, so a mistyped subcommand must not reach it.
+	if fs.NArg() > 0 {
+		return cronOptions{}, fmt.Errorf("unknown cron subcommand %q", fs.Arg(0))
+	}
 	return opts, nil
 }
 
@@ -657,7 +666,7 @@ func printUsage() {
 	fmt.Println("  config   Validate or print the canonical YAML")
 	fmt.Println("  restore  List backups or put backed-up native files back")
 	fmt.Println("  view     Author the canonical YAML in a loopback web UI (browser)")
-	fmt.Println("  dash     Live screen for a terminal pane: sync state and crons, with actions")
+	fmt.Println("  dash     Live screen for a terminal pane: sync state and crons, with actions; --json prints it once")
 	fmt.Println("  hosts    Show tackroom on every machine in crons.hosts; fix one or set one up")
 	fmt.Println()
 	fmt.Println("Command groups:")
@@ -694,9 +703,9 @@ var canonicalForms = []string{
 	"  tackroom restore [<backup> | latest] [--dry-run]",
 	"  tackroom hook list [--agents ...] [query]",
 	"  tackroom hook remove [--dry-run] [--agents ...] <query>",
-	"  tackroom dash [--config PATH]                     # live screen for a terminal pane: sync state, crons; run, pause, resume, sync",
+	"  tackroom dash [--json] [--config PATH]            # live screen for a terminal pane: sync state, crons; run, pause, resume, sync; --json prints the answer once",
 	"  tackroom tern [--config PATH] [--dry-run]         # open a tackroom workspace in the Tern terminal",
-	"  tackroom rex [--config PATH] [--dry-run]          # open a tackroom workspace in the Rex terminal",
+	"  tackroom rex [--config PATH] [--dry-run]          # show or hide the tackroom panel in this Rex session",
 	"  tackroom tmux [--config PATH] [--dry-run]         # open a tackroom workspace in tmux",
 	"  tackroom zellij [--config PATH] [--dry-run]       # open a tackroom workspace in zellij",
 	"  tackroom hosts [HOST...] [--json] [--config PATH]   # tackroom on each machine in crons.hosts: version, sync state, config commit",

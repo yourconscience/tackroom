@@ -85,11 +85,11 @@ All seven are in [crons.md](crons.md). The hosts in `crons.hosts` are also the m
 
 | Command | What it does |
 |---|---|
-| `tackroom dash` | A live screen for a terminal pane: sync state and crons, with Run now, Pause, Resume and Sync. See [terminals.md](terminals.md#dash). |
+| `tackroom dash` | A live screen for a terminal pane: sync state and crons, with Run now, Pause, Resume and Sync. `--json` prints the answer once and needs no terminal; the SwiftBar [menu bar item](terminals.md#menu-bar) reads it. See [terminals.md](terminals.md#dash). |
 | `tackroom tmux` | Opens a tackroom workspace in tmux. See [terminals.md](terminals.md#tmux). |
 | `tackroom zellij` | Opens a tackroom workspace in zellij. See [terminals.md](terminals.md#zellij). |
 | `tackroom tern` | Opens a tackroom workspace in the Tern terminal. See [terminals.md](terminals.md#tern). |
-| `tackroom rex` | Opens a tackroom workspace in the Rex terminal. See [terminals.md](terminals.md#rex). |
+| `tackroom rex` | Shows or hides the tackroom panel in the Rex session it runs in. See [terminals.md](terminals.md#rex). |
 
 ## Other
 
@@ -165,8 +165,8 @@ All seven are in [crons.md](crons.md). The hosts in `crons.hosts` are also the m
 `tackroom hosts setup HOST [--from GIT_URL] [--overlay NAME] [--no-cron] [--install] [--dry-run]` sets up a machine that has no tackroom config yet: it runs `tackroom setup --from GIT_URL` there over SSH, with `--overlay` and `--no-cron` passed through.
 
 - `--from` defaults to the `origin` remote of this machine's config root.
-- It finds tackroom on the host as `hosts` does (PATH, then `~/.local/bin`, `~/go/bin`, `/opt/homebrew/bin` and `/usr/local/bin`). Without one it stops with the two install commands.
-- With `--install` it runs `brew install yourconscience/tap/tackroom`, or `npm install -g tackroom` when the host has npm and no brew.
+- It finds tackroom on the host as `hosts` does (PATH, then `~/.local/bin`, `~/go/bin`, `/opt/homebrew/bin` and `/usr/local/bin`). Without one it stops with the three install commands: the install script, npm and Homebrew.
+- With `--install` it runs `brew install yourconscience/tap/tackroom`, or `npm install -g tackroom` when the host has npm and no brew. It does not use the install script: a host with neither needs it run there by hand.
 - A host that already has a `tackroom.yaml` is left alone: use `hosts fix`.
 - Afterwards it prints the host's row and, when the host is not in `crons.hosts`, the lines to add to `tackroom.local.yaml`.
 - `--dry-run` runs only the read-only probe on the host and prints the commands.
@@ -221,7 +221,7 @@ What each flag does is in [crons.md](crons.md).
 
 ### Terminals in detail
 
-- `tackroom dash [--config PATH]`
+- `tackroom dash [--json] [--config PATH]`
 - `tackroom tern [--config PATH] [--dry-run]`
 - `tackroom rex [--config PATH] [--dry-run]`
 - `tackroom tmux [--config PATH] [--dry-run]`

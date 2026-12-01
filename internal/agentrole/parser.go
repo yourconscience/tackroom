@@ -62,6 +62,8 @@ func (role *Role) UnmarshalYAML(value *yaml.Node) error {
 			err = node.Decode(&decoded.Copilot)
 		case "grok":
 			err = node.Decode(&decoded.Grok)
+		case "agy":
+			err = node.Decode(&decoded.Agy)
 		}
 		if err != nil {
 			return err

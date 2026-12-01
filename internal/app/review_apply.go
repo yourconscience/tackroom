@@ -198,6 +198,7 @@ func existingCopyNote(surface string, src detectedSource, existing string, agent
 	for _, a := range agents {
 		if normalizeAgentName(a.Name) == src.Harness {
 			agent.RoleModel = a.RoleModel
+			agent.RolePreset = a.RolePreset
 		}
 	}
 	_, content, ok, err := renderAgentRole(role, agent)
@@ -331,6 +332,7 @@ func roleKeptReason(item detectedItem, roles []nativeRoleCandidate, agents []age
 		for _, a := range agents {
 			if normalizeAgentName(a.Name) == src.Harness {
 				agent.RoleModel = a.RoleModel
+				agent.RolePreset = a.RolePreset
 			}
 		}
 		_, content, ok, err := renderAgentRole(role, agent)

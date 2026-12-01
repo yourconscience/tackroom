@@ -10,7 +10,7 @@ var ompToolMapping = map[string]string{
 func renderOMP(role Role) (string, error) {
 	model := strings.TrimSpace(role.OMP.Model)
 	if model == "" {
-		model = strings.TrimSpace(role.Model)
+		model = claudeModelFor(role.Model)
 	}
 	var b strings.Builder
 	b.WriteString("---\n")

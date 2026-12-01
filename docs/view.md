@@ -91,7 +91,7 @@ Each view has its own fragment: `#overview`, `#skills`, `#roles`, `#wiring` (MCP
 | Unmanaged | Items in harness folders that tackroom did not put there, with the command that promotes one, and conflicts. tackroom never deletes them. Stale links into its own store are listed too; sync removes those. |
 | Config | Either config file as YAML ([What it can change](#what-it-can-change)). |
 
-Overview groups its rows as the Herdr panel's Overview does:
+Overview groups its rows into the same three groups as the Herdr panel's Overview. The panel adds a counts strip and a harness grid above them and gives each machine its own row:
 
 - **Failing**: a failing cron; a harness with a conflict or an unreadable config; a failing machine; a host the crons collect could not reach.
 - **Needs attention**: a cron whose last run failed; one row for the sync waiting ("3 changes waiting to sync"), with the harnesses that need it, how many items are missing or drifted and the config root link when it is not synced; one row for the machines that need attention; an outside source the audit blocked, with the command that accepts the finding; a scheduler the crons collect could not read; a source that did not load or refresh (the inventory, the crons or the machines), with Retry.
@@ -155,7 +155,7 @@ The manifest and icons are served without the token; they carry no config data. 
 
 ## Restart on upgrade
 
-A running view checks every 15 seconds whether the `tackroom` binary it started from has been replaced, by `brew upgrade`, `npm install -g` or `go install`. Once the new file has stayed unchanged for one more check, the view restarts itself in place with `--foreground` and `--no-open`, each added once, and prints `tackroom binary at <path> changed; restarting view`.
+A running view checks every 15 seconds whether the `tackroom` binary it started from has been replaced, by the install script, `npm install -g`, `brew upgrade` or `go install`. Once the new file has stayed unchanged for one more check, the view restarts itself in place with `--foreground` and `--no-open`, each added once, and prints `tackroom binary at <path> changed; restarting view`.
 
 The token file keeps the URL and open sessions valid. A background view keeps its idle timeout across the restart. If the restart fails, the view keeps serving the old version and says so.
 

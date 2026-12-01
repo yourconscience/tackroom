@@ -2,6 +2,43 @@
 
 What changed in each release since 2.0, newest first, with what to do on every machine that shares your config root, and how to move from dotagents. How to install a new release is in [Upgrade](setup.md#upgrade).
 
+## To 3.3
+
+Nothing to migrate by hand.
+
+- New: `tackroom dash --json` prints the answer the dash shows once, as JSON on stdout, and exits. It needs no terminal, so a script or a menu bar item can run it. The document has the dash's level and headline, the two numbers behind it, the sentences under it, the counts, the harnesses that need a sync or are broken, the jobs that fail or whose last run failed, and the machines in `crons.hosts`. `tackroom dash` is unchanged, and its error without a terminal now names `tackroom dash --json`. See [terminals.md](terminals.md#as-json).
+- New: a menu bar item for macOS, a [SwiftBar](https://github.com/swiftbar/SwiftBar) plugin in `swiftbar/`. Copy `swiftbar/tackroom.5m.sh` into SwiftBar's Plugin Folder and make it executable. The item shows a mark for the dash's level, with the number of things that fail or need attention, and a dropdown with the headline, the notes, the jobs that fail, Run now for launchd jobs, Sync now, Open view and Refresh. It needs tackroom 3.3 or later for `tackroom dash --json`. See [terminals.md](terminals.md#menu-bar).
+- Fixed: a host in `crons.hosts` or `--hosts` that starts with `-` reached `ssh` as an option. Every ssh call tackroom makes now puts `--` before the host, so ssh takes it as a host name.
+- Fixed: the MCP & hooks tab of `tackroom view` said a remote MCP server needs attention in a harness tackroom writes no remote servers for, such as OpenCode, while Overview said `All clear`. The tab now lists that harness under "Not supported", and the inventory reports the cell as `unsupported` instead of `unknown`.
+
+## To 3.2.2
+
+Nothing to migrate by hand. If you ran `npx tackroom setup`, `pnpm dlx tackroom setup` or `bunx tackroom setup` on a machine before, run `tackroom cron` from a real install once, as described below. After the install script, use the full path it printed (`~/.local/bin/tackroom cron`) if that folder is not on your `PATH`.
+
+- Changed: the install script is the first install path again. `curl -fsSL https://github.com/yourconscience/tackroom/releases/latest/download/install.sh | sh` downloads the release binary for macOS or Linux into `~/.local/bin` (`$TACKROOM_INSTALL_DIR` changes that), checks its sha256 against the release's `checksums.txt`, and now ends with the command to run next, with the full path when that folder is not on your `PATH`. The README, [setup.md](setup.md#set-up-your-first-machine) and the site list it first, then npm, then Homebrew; 2.1 had stopped offering it. Upgrading a script install is running it again ([setup.md](setup.md#upgrade)).
+- Fixed: `bunx tackroom` failed with "The tackroom binary was not downloaded during install", because bun does not run the package's postinstall. The npm launcher now downloads the binary on its first run, with the same sha256 check, when the postinstall did not run. That also covers `npm install --ignore-scripts`. If the download fails, it prints the error and the other install paths.
+- Fixed: `setup` run through `npx`, `pnpm dlx` or `bunx` installed the periodic sync job with the path of the temporary copy in the package runner's cache, and clearing that cache broke the job. From such a copy `setup` now skips the job, prints one line saying why, and finishes everything else; `tackroom cron` fails with the same explanation, while `tackroom cron --remove` still works. After a real install, run `tackroom cron`: it also replaces a job an earlier run left pointing into the cache ([setup.md](setup.md#sync-on-a-schedule)).
+- Changed: the install script is published with each release, and the documented command fetches it from the latest release (`releases/latest/download/install.sh`) instead of the main branch.
+- Changed: the install script stops with an error when the machine has neither `sha256sum` nor `shasum`; it used to warn and install the unchecked download. When another `tackroom` comes first on `PATH`, it says so and prints the full-path command.
+- Fixed: `setup` treated a periodic job left by an earlier `npx`, `pnpm dlx` or `bunx` run as already installed. From a real install it now replaces that job.
+- Changed: `tackroom hosts setup HOST` lists the install script, npm and Homebrew when the host has no tackroom. `--install` is unchanged: Homebrew, else npm.
+- Fixed: `tackroom cron` followed by a word it does not know, such as `tackroom cron list`, installed the periodic sync job. It now fails with `unknown cron subcommand "list"` and changes nothing.
+
+## To 3.2.1
+
+Nothing to migrate by hand.
+
+- Changed: a hidden Rex panel stops refreshing. `tackroom dash` in a minimized Rex pane skips its timed refreshes, so panels left hidden in several sessions no longer probe your hosts over SSH every 5 minutes, and `tackroom rex` presses F5 in the panel when it shows it again, so it refreshes at once. F5 is a new dash key: it refreshes as `r` does but leaves a question and the last result in place. See [terminals.md](terminals.md#rex).
+
+## To 3.2
+
+Nothing to migrate by hand.
+
+- Changed: the Overview of the Herdr panel has a new layout: a header with the short hash of your config, a counts strip, a grid with an icon and one cell per surface for each harness, Failing and Needs attention with counts and one row per machine, outside skills as chips, actions as bordered buttons and a footer that stays in place. Copy the two mods from `herdr/tackroom/mods/` again, as the [recipe](https://github.com/yourconscience/tackroom/blob/main/herdr/tackroom/RECIPE.md) says; nothing else changes.
+- Changed: `tackroom dash` is laid out as the Herdr panel's Overview and counts what fails and what needs attention as it does: an answer such as `1 failing, 5 need attention` with a line under it, the counts in a box, the harnesses as a grid, the machines in `crons.hosts` (it now runs `tackroom hosts` every 5 minutes, as the crons collect), the jobs in Failing, Last run failed and Everything else groups listed by their short names, and the selected job in a card at the bottom. The keys and what they do are unchanged. See [terminals.md](terminals.md#dash).
+- Changed: `tackroom rex` toggles a tackroom panel in the Rex session it runs in, instead of opening a session labelled `tackroom`. The panel is `tackroom dash` floating at the right edge of the window, at full height; a second run hides it, a third shows it again, and `q` in the dash closes it. Run it in a Rex pane, or bind the new Toggle tackroom Panel action. A `tackroom` session from an earlier release stays until you close it. See [terminals.md](terminals.md#rex).
+- Changed: `rex/tackroom.lua` has Toggle tackroom Panel in place of Open tackroom Workspace and Open tackroom Crons, whose crons table the panel's dash already shows. Copy the file again.
+
 ## To 3.1
 
 A workspace session that is already open keeps its old panes until you close it; run the workspace command again to get the new layout. If your config still names `gemini`, read the two Removed items below.

@@ -39,12 +39,12 @@ func renderDroid(role Role) (string, error) {
 
 func droidModelFor(model string) string {
 	model = strings.TrimSpace(model)
-	switch strings.ToLower(model) {
-	case "haiku":
+	switch normalizeModelTier(model) {
+	case "fast":
 		return "custom:gpt-5.5(low)"
-	case "sonnet":
+	case "balanced":
 		return "custom:gpt-5.5(medium)"
-	case "opus":
+	case "strong":
 		return "custom:gpt-5.5(high)"
 	default:
 		if model == "" {

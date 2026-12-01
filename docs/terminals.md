@@ -1,9 +1,10 @@
 # Terminals
 
-tackroom has integrations for tmux, zellij, Herdr, Tern and Rex, and a recipe for cmux. Each integration is optional and calls the same `tackroom` commands you can run in any shell. There are three kinds of integration:
+tackroom has integrations for tmux, zellij, Herdr, Tern and Rex, a recipe for cmux and a menu bar item for SwiftBar. Each integration is optional and calls the same `tackroom` commands you can run in any shell. There are three kinds of integration:
 
 - A panel is tackroom's own interface inside the terminal.
 - A workspace command opens a session in the terminal with a shell and [`tackroom dash`](#dash).
+- In Rex, `tackroom rex` toggles a panel instead: `tackroom dash` floating at the right of the window you are in, with no session of its own.
 - A recipe is a snippet you add or run yourself.
 
 | Tool | Panel | Workspace command | Recipe |
@@ -12,26 +13,30 @@ tackroom has integrations for tmux, zellij, Herdr, Tern and Rex, and a recipe fo
 | <img src="site/marks/zellij.svg" alt="zellij logo" width="17" height="20"> [zellij](#zellij) | - | `tackroom zellij` | - |
 | <img src="site/marks/herdr.svg" alt="Herdr logo" width="20" height="20"> [Herdr](#herdr) | [tackroom panel](#herdr-panel) in the Herdr app; the Herdr TUI has none | - | - |
 | <img src="site/marks/tern.png" alt="Tern logo" width="20" height="20"> [Tern](#tern) | crons panel | `tackroom tern` | - |
-| <img src="site/marks/rex.png" alt="Rex logo" width="20" height="20"> [Rex](#rex) | - | `tackroom rex` | palette actions |
+| <img src="site/marks/rex.png" alt="Rex logo" width="20" height="20"> [Rex](#rex) | [`tackroom rex`](#rex), a floating `tackroom dash` you show and hide | - | palette actions |
 | [cmux](#cmux) | - | - | `cmux new-workspace`, not run here |
+| [SwiftBar](#menu-bar) | - | - | a [menu bar item](#menu-bar) that reads `tackroom dash --json` |
 
 ## Dash
 
-`tackroom dash` is a live screen for a terminal pane, and the four workspace commands open it next to a shell: above it in tmux, zellij and Rex, below it in Tern. It answers two questions at a glance: is everything in sync, and which scheduled jobs fail.
+`tackroom dash` is a live screen for a terminal pane. The three workspace commands open it next to a shell, above it in tmux and zellij and below it in Tern, and `tackroom rex` opens it as a panel in Rex. It answers two questions at a glance: is everything in sync, and which scheduled jobs fail.
 
 ```bash
-tackroom dash [--config PATH]
+tackroom dash [--json] [--config PATH]
 ```
 
-From the top:
+It has the shape of the [Herdr panel](#herdr-panel)'s Overview, drawn in the terminal's own colors. From the top:
 
-- A header with the overall state as `tackroom status` decides it (`synced` or `needs attention`), the number of detected harnesses and of pinned skill sources, and the time of the last refresh, or `refreshing…` while one runs.
-- A crons line with the number of jobs, how many are failing and how many failed their last run, and any host in `crons.hosts` that could not be reached. These come from the job health the web view uses: a job with problems is failing, a job whose last exit or last status says it failed has a last run that failed, and a paused job is neither, whatever its last exit. Then one row per job: host, id, state, last run (`2m ago`, `3h ago`, `8d ago`) and result (`exit N` or the last status, or `problem` for a job with problems and no failed exit), red for a failing job, yellow for a last run that failed and dim for a paused job. Failing jobs come first, then the ones whose last run failed, then the rest in the order `cron collect` finds them. The list scrolls and says how many more jobs are above or below.
-- Under the list, the selected job's schedule, source and problems.
-- The harnesses: one that drifted or failed comes first, on a line of its own with what is wrong, then every other one with `✓`, and those not detected last. Then how many items are in cooldown or blocked, and the lock check when it did not pass.
+- A title bar with the time of the last refresh, or `refreshing…` while one runs.
+- The answer: a dot and how many things fail and how many need attention, such as `1 failing, 5 need attention`, or `All clear`, counted as the [Herdr panel](#herdr-panel)'s Overview counts them, so the two agree. Failing: a failing cron, a harness with a conflict or a config that could not be read, a failing machine, and a host the crons collect could not reach that is not already counted as a machine. Needs attention: a cron whose last run failed, a sync waiting (a harness that drifted, or the `~/.agents` link), each machine that needs attention, a source blocked by the audit or a gate, and status, crons or machines that could not be read at all. Under it, in dim: whether the harnesses are in sync or which need a sync, what the failures are when they are one kind, sources that are blocked, cron sources that could not be read, and what is still being checked.
+- The counts: skills, roles, MCP servers and hooks in the config, and the scheduled jobs, red when one fails and yellow when a last run failed, in a rounded box of five cells, or one line in a pane narrower than 43 columns.
+- The harnesses: how many are in sync, a line for each one that drifted or failed with what is wrong, then the rest as a grid with `✓`, those not detected last and dim. Then how many items are in cooldown or blocked, and the lock check when it did not pass.
+- The machines, when `crons.hosts` names more than this one: how they stand, then a line each, with what `tackroom hosts` says is wrong, or the tackroom version and config commit of one that is fine.
+- The jobs in three groups, each with its title and count: Failing, Last run failed, and Everything else (just Crons when nothing fails). The groups come from the job health the web view uses: a job with problems is failing, a job whose last exit or last status says it failed has a last run that failed, and a paused job is neither, whatever its last exit. A row has a dot (red, yellow, dim for the rest, hollow for a paused job or one that has not run), the job's name (a launchd label without its reverse-DNS prefix, any other job's id), the schedule in words in a wide pane, the host, the last run (`2m ago`, `3h ago`, `8d ago`) and the result (`exit N` or the last status, or `problem` for a job with problems and no failed exit). The selected row has a bar and, when the terminal says what its background is, a tint of it. The list scrolls and says how many more rows are above or below; with room to spare the groups get a blank line between them.
+- At the bottom, the selected job in a rounded card with its id in the border: its schedule, source, state and host, its last run, and its problems, wrapped. The card keeps its place whichever job is selected, so the list does not move with the cursor.
 - A message line with a question, the result of the last action or sync, or else the error of a refresh, and the keys.
 
-Rows are cut, never wrapped, and a resized pane is drawn again at once. In a narrow pane the jobs lose the state column, then the last run, and a long id is shortened in the middle. From 8 lines up (fewer with three jobs or less) the header, the crons line, three job rows, the message line and the keys always fit; a shorter pane first shows the harnesses as one line, such as `12 harnesses: 11 synced, 1 drifted (qwen-code)`, then scrolls the list, then drops the detail lines. Below 8 lines the harness block and the detail go, the message line takes the place of the keys whenever it has something to say, and the list shrinks down to the selected job; at 3 lines the crons line goes too, at 2 lines the header. From 2 lines up, a question waiting for y or n and the selected job are always on screen.
+Rows are cut, never wrapped, a pane wider than 104 columns keeps the content to 100, and a resized pane is drawn again at once. In a narrow pane the jobs lose the schedule, then the last run, then the host, and a long name is shortened in the middle. As the pane gets shorter the blank lines go first, then the counts become one line (`34 skills · 6 roles · 2 MCP · 2 hooks · 20 crons`), then the harnesses and the machines (`Harnesses  11 in sync · 1 need a sync`, `Machines  1 need attention`), then the card becomes two plain lines; then the counts, the harnesses, the detail and the title bar go, and the message line takes the place of the keys whenever it has something to say; last the answer goes and the list shrinks down to the selected job. From 2 lines up, a question waiting for y or n and the selected job are always on screen.
 
 | Key | Action |
 | --- | --- |
@@ -39,15 +44,43 @@ Rows are cut, never wrapped, and a resized pane is drawn again at once. In a nar
 | Enter | Run the selected job now; for a paused job (disabled or not loaded), only `p` |
 | `p` | Pause the selected job, or resume it when it is disabled or not loaded |
 | `r` | Refresh everything now, and clear the last result from the message line |
+| F5 | Refresh everything now, and leave a question and the last result in place; showing a hidden [Rex panel](#rex) presses it |
 | `s` | Run `tackroom sync` in a process of its own, then show what it changed or why it failed; if the dash quits meanwhile, the sync still runs to the end |
 | `q` | Quit; while an action or a sync runs, quit when it ends and print its outcome |
 | Ctrl-C | Quit at once; a sync already started still runs to the end |
 
 Enter, `p` and `s` ask first in the message line, for example `run ai.knowledge-sync on m1 now? y/n`; any key other than `y` cancels. At `y` the job must still be in the last scan, or nothing runs and the message line says to press `r`. Run now, Pause and Resume work on launchd jobs, on this machine or on a host in `crons.hosts`, and run the same `launchctl` commands as the web view ([crons.md](crons.md#run-pause-and-resume-jobs)), which offers the same ones: Resume alone for a paused job. For any other job, Enter and `p` say they work on launchd jobs only, without asking. A launchd service, a job that runs on load or stays alive rather than on a schedule, is not paused here: the scan leaves a disabled service out, so nothing would be left to resume.
 
-The dash refreshes while it runs: the sync state every 30 seconds, which reads only this machine, and the crons every 5 minutes, after Run now, Pause or Resume (the job's host), and on `r`. A crons collect probes every host over SSH and can take a while; the screen stays usable meanwhile. A refresh that fails leaves the last data on screen, marked: the header says the status is unknown and the harnesses say when they are from, or the crons line says stale. Its error shows in the message line when no question or result is there (`r` clears the last result), and goes when that refresh next succeeds. Warnings the collectors print are kept off the screen; `tackroom status` prints them. A sync from the dash never asks anything on the terminal: it runs with no terminal at all, so when git, ssh or an ssh command of your own would ask for a password or about an unknown host key, the clone or fetch fails instead, and the message line shows the error with the line from git or ssh that says why. Its own output stays off the screen; `tackroom sync` in a shell prints it.
+The dash refreshes while it runs: the sync state every 30 seconds, which reads only this machine, and the crons and the machines every 5 minutes and on `r`, the crons also after Run now, Pause or Resume (the job's host). In a Rex pane that is minimized, such as a hidden [Rex panel](#rex), the timed refreshes are skipped; the dash asks Rex at each one, through the `REX_SESSION`, `REX_BLOCK` and `REX_BIN_DIR` it sets in every pane, and refreshes as usual when Rex does not answer within 5 seconds. A crons collect and the machines check probe every host over SSH and can take a while; the screen stays usable meanwhile. A refresh that fails leaves the last data on screen, marked: the line under the answer says when the harnesses or the crons are from. Its error shows in the message line when no question or result is there (`r` clears the last result), and goes when that refresh next succeeds. Warnings the collectors print are kept off the screen; `tackroom status` prints them. A sync from the dash never asks anything on the terminal: it runs with no terminal at all, so when git, ssh or an ssh command of your own would ask for a password or about an unknown host key, the clone or fetch fails instead, and the message line shows the error with the line from git or ssh that says why. Its own output stays off the screen; `tackroom sync` in a shell prints it.
 
-It needs a terminal on stdout; otherwise it prints `tackroom dash needs a terminal; use tackroom status and tackroom cron collect --table` and exits 1. It follows `NO_COLOR`.
+It needs a terminal on stdout; otherwise it prints `tackroom dash needs a terminal; use tackroom dash --json, tackroom status or tackroom cron collect --table` and exits 1. It follows `NO_COLOR`.
+
+### As JSON
+
+`tackroom dash --json` prints the answer the dash shows once, as JSON on stdout, and exits. It needs no terminal, so a script or a menu bar item that refreshes every few minutes can run it. It collects the sync state, the crons and the machines as the dash does, which can take a while when `crons.hosts` names other machines, and counts them with the dash's own code. It exits 0 whenever it could print the document, whatever the level. A config that cannot be loaded is an error on stderr with a non-zero exit. Warnings the collectors print go to stderr, so stdout holds only the document, with no color codes.
+
+```json
+{
+  "schema": 1,
+  "level": "ok",
+  "title": "All clear",
+  "failing": 0,
+  "attention": 0,
+  "notes": ["All 9 harnesses are in sync."],
+  "counts": {"skills": 34, "roles": 6, "mcp": 2, "hooks": 2, "crons": 19},
+  "harnesses": {"synced": 9, "needs_sync": [], "broken": []},
+  "jobs": [],
+  "machines": [],
+  "checked_at": "2026-11-28T10:20:00Z"
+}
+```
+
+- `level` is `ok`, `warn` or `fail`, and `title` is the headline the dash draws, such as `All clear` or `1 failing, 5 need attention`. `failing` and `attention` are the two numbers in it. A part that could not be collected counts as the dash counts it: as needing attention, with a note that says which. `notes` are the sentences under the headline, as plain text.
+- `counts` are the numbers in the counts strip. One that could not be read is `null`.
+- `harnesses` is how many harnesses are in sync, and the names of those that need a sync and of those that are broken (a conflict or a config that could not be read). A harness that is not installed is left out.
+- `jobs` lists only the jobs that fail or whose last run failed (`health` is `fail` or `warn`), in the order of the dash's list. Each has `host`, `source`, `id`, `name`, `health`, `last_run` and `result`. `name` and `result` are what the list shows. `last_run` is the time the scan reports, or an empty string when it is unknown.
+- `machines` has one entry for each machine, with `host`, `health` and `summary` as the dash's machine block shows them, when `crons.hosts` names more than this one. Otherwise it is empty.
+- `checked_at` is the time of the collection, in UTC.
 
 ## tmux
 
@@ -156,13 +189,15 @@ If you copied the `tackroom` layout that earlier releases shipped in `herdr/layo
 
 #### What the panel shows
 
-- **Header.** The time the open tab's data was loaded, a Refresh button that reloads it and a Web button that opens the same tab of `tackroom view`, starting the view when none runs. A dot after a tab's name marks a tab that needs attention.
-- **Overview.** It draws `tackroom sync --dry-run --json`, which writes and fetches nothing, and `tackroom hosts --json`. From the top:
-  - whether everything is synced or how many changes wait;
-  - a Machines section with one row per machine in `crons.hosts` (its health, a summary and the command that fixes it; only with more than one host);
-  - one row per harness (what is missing or drifted, then how many skills, roles, MCP servers and hooks it has, and its state) that opens into the exact names. An open harness row has Turn off; a harness turned off in the config is listed with Turn on;
-  - an "In cooldown or blocked" list of what sync skips, with the command that overrides it;
-  - a line for the Crons tab.
+- **Header.** The tackroom mark and name, a pill with the short hash of your config's commit (from 340 px of panel width; from 440 px the config root comes with it, "~/.agents · 9b13be6"), the tackroom version, a Refresh button that reloads the open tab and a Web button that opens the same tab of `tackroom view`, starting the view when none runs. A count after a tab's name marks a tab that needs attention, in the colour for failing or for needs attention.
+- **Overview.** It draws `tackroom sync --dry-run --json`, which writes and fetches nothing, `tackroom hosts --json`, `tackroom config inventory` and `tackroom cron collect`. From the top:
+  - the answer, one line such as "2 failing, 1 needs attention" or "All clear", with a filled Sync button at its right while a sync waits;
+  - a counts strip with skills, roles, MCP servers, hooks and crons, each opening its tab; a number takes the colour for needs attention or failing when something of that kind is wrong;
+  - a harness grid: one row per installed harness with Herdr's own icon for it, its name and one cell each for skills, roles, MCP servers and hooks. A cell is a dot, green when everything on that surface is in place, yellow when something is missing or drifted, red on a conflict or an unreadable config, or a dash where the harness does not take that surface (a middle dot while the inventory has not told yet). Failing harnesses come first, then those that need attention; past six rows the ones in sync fold into "+N more in sync". A row opens into its counts and Turn off;
+  - "Failing" and "Needs attention", each with its count and with the fix or the actions on every row: a cron, a harness with a conflict, the sync waiting and the harnesses that need it, a source the audit blocked, and one row for each machine in `crons.hosts` with its summary and the command that fixes it (only with more than one host). A cron row has Run now, Pause and Log, and Details opens the rest;
+  - "Outside skills" as chips: how many sources are pinned, one chip for each with audit findings, and how many are in cooldown or blocked. A chip opens the Skills tab;
+  - "Everything else": the healthy crons, the config commit and tackroom version the machines share, what is in cooldown with the command that overrides it, and the harnesses not installed or turned off, with Turn on.
+- **Buttons and footer.** Actions are quiet bordered buttons, and a row of them wraps on a narrow panel. Under every tab a footer stays in place: the state of the config root on this Mac ("~/.agents · 1 uncommitted" or "~/.agents · clean") and when the open tab's data was loaded.
 - **Sync.** When something waits, Overview has a Sync button. It opens the plan in a dialog: each change once, with the harnesses it touches under it, and in red what the sync removes or overwrites. The dialog's button reads Sync and remove when it removes something.
   - It runs `tackroom sync --plan-digest`, so when the plan or the config changed since the plan loaded, nothing is applied, the dialog says so and the panel loads the new plan. The dialog then leaves only Cancel, and Sync on Overview opens the new plan.
   - An edit inside a skill or role file that leaves the plan's lines the same is not noticed.
@@ -189,7 +224,7 @@ Turn on, Turn off, Add and Remove run `tackroom config set`, which changes `tack
 
 - The web view cannot be embedded: Herdr mods are native elements drawn from JavaScript, so Herdr has its own renderer over the same data.
 - The web view's Unmanaged and Config tabs are not in the panel.
-- The Skills tab lists skills of a source sync has not pinned because it is blocked or in cooldown as missing in every harness, as the web view does; Overview lists the source under "In cooldown or blocked".
+- The Skills tab lists skills of a source sync has not pinned because it is blocked or in cooldown as missing in every harness, as the web view does; Overview shows a blocked source under Needs attention and a source in cooldown as a chip and under Everything else.
 - The Web button runs `tackroom view --json`, which uses tackroom's default token file, so it does not find a view started with another `--token-file`; it starts one of its own instead.
 - A collect probes every host over SSH. On a loaded machine the local probe can hit tackroom's 2 minute timeout, and the host shows "unreachable" until the next collect.
 - After an Add, Edit, Delete or action, the Crons tab runs a full collect and the row updates when that finishes, not at once as in the web view.
@@ -230,20 +265,21 @@ Tern panes are terminals. Integration goes through the `tern` CLI, the plugin AP
 ### Shipped
 
 - `tackroom doctor` checks Rex (`checkRex`): it runs `rex version`. With Rex absent it reports `skipped`, which counts as a pass. With Rex installed but not runnable it warns. Otherwise it prints the version line.
-- `tackroom rex` opens a tackroom workspace in Rex: a session labelled `tackroom` in the config root with a [`tackroom dash`](#dash) pane across the full width on top, with 70% of the height, and a shell pane below it, then asks the Rex app to show it. Recipe: [`rex/RECIPE.md`](../rex/RECIPE.md).
-  - The dash pane runs the same `tackroom` that opened it, by its absolute path. It is labelled `dash` and stays open when the dash ends, so an error stays readable.
-  - Showing the session needs the app open with Remote Control turned on in its settings; otherwise `tackroom rex` prints one line saying to open the session from Rex's sidebar.
-  - A second run shows the existing `tackroom` session instead of opening another.
-  - `--dry-run` prints the `rex` commands; `--config PATH` takes a config file, as every other command does, and opens the session in its folder. Without it the root follows `$TACKROOM_HOME`, else `~/.agents`. An absent `rex` is an error.
-- Palette actions: `rex/tackroom.lua`, which you `require` from Rex's `init.lua`, adds three actions under "tackroom" in the command palette. Install: [`rex/RECIPE.md`](../rex/RECIPE.md#palette-actions).
-  - Open tackroom Workspace (`tackroom rex`).
-  - Open tackroom Crons (`tackroom cron collect --table` in a new tab).
+- `tackroom rex` shows or hides the tackroom panel in the Rex session it runs in: [`tackroom dash`](#dash) in a floating pane at the right edge of the window, at full height. Recipe: [`rex/RECIPE.md`](../rex/RECIPE.md).
+  - The first run opens the panel and focuses it. The next run hides it and the one after shows it again; hidden, the dash keeps running but skips its timed refreshes, so a hidden panel does not probe your hosts, and showing it again presses F5 in it so it refreshes at once. `q` in the dash closes the panel.
+  - A session has one panel. Run from another window of the session, `tackroom rex` closes the panel there and opens it in this window.
+  - The panel aims for 62 columns, within 30% to 60% of the window's width. It floats over the panes on the right instead of resizing them, so nothing reflows when it shows or hides.
+  - It creates no session or window and renames nothing. It finds its session and window by `REX_SESSION` and `REX_BLOCK`, which Rex sets in every pane; outside Rex it is an error, as is an absent `rex`.
+  - The dash runs the same `tackroom` that opened it, by its absolute path, in the config root. Its pane is labelled `tackroom`, which is how a later run finds the panel.
+  - `--dry-run` prints the `rex` command that would change the panel; `--config PATH` takes a config file, as every other command does.
+- Palette actions: `rex/tackroom.lua`, which you `require` from Rex's `init.lua`, adds two actions under "tackroom" in the command palette. Install: [`rex/RECIPE.md`](../rex/RECIPE.md#palette-actions).
+  - Toggle tackroom Panel (`tackroom rex` for the window the palette was opened in), which you can bind to a key.
   - Open tackroom View on Crons (`tackroom view` on its Crons tab in the default browser, started when none runs).
-- Crons with actions: Rex has no panel API, but its blocks are terminals, so the workspace's [dash](#dash) lists the jobs and has Run now, Pause and Resume for launchd jobs. The web view has them too; Open tackroom View on Crons opens its Crons tab ([crons.md](crons.md)). The Open tackroom Crons action shows the read-only `cron collect` table.
+- Crons with actions: the panel's [dash](#dash) lists the jobs and has Run now, Pause and Resume for launchd jobs. The web view has them too; Open tackroom View on Crons opens its Crons tab ([crons.md](crons.md)).
 
 ### Constraint
 
-Rex blocks are terminals, and Rex has no plugin or custom panel API. Integration goes through the `rex` CLI, Lua actions the person adds to their own `init.lua`, and `tackroom` CLI verbs. tackroom never reads or writes Rex's configuration.
+Rex blocks are terminals, and Rex has no plugin API for custom panes. The panel is a terminal pane in one of Rex's floating layers. Integration goes through the `rex` CLI, Lua actions the person adds to their own `init.lua`, and `tackroom` CLI verbs. tackroom never reads or writes Rex's configuration.
 
 ## cmux
 
@@ -261,6 +297,25 @@ cmux new-workspace --name tackroom --cwd "$ROOT" --focus true --layout '{"direct
 In cmux's layout, `horizontal` puts the children side by side and `vertical` stacks them. Whether a pane stays open after its command ends, and whether `--cwd` applies to every pane, is not known.
 
 By default cmux accepts commands only from processes started inside cmux, so run this from a cmux terminal. From any other terminal it answers `Access denied - only processes started inside cmux can connect`. That default is the `cmuxOnly` socket mode, and cmux's settings list other modes.
+
+## Menu bar
+
+[SwiftBar](https://github.com/swiftbar/SwiftBar) runs a script every few minutes and shows its output as an item in the macOS menu bar. tackroom has no command for it and does not check for SwiftBar. `swiftbar/tackroom.5m.sh` is a SwiftBar plugin that you copy into SwiftBar's Plugin Folder, and it reads [`tackroom dash --json`](#as-json).
+
+### Shipped
+
+- `swiftbar/tackroom.5m.sh`, a menu bar item that needs tackroom 3.3 or later. Recipe: [`swiftbar/RECIPE.md`](../swiftbar/RECIPE.md).
+  - The item is a mark for the dash's level, a check mark when all is clear, and a warning mark with the number of things that fail or need attention otherwise.
+  - The dropdown has the headline and the sentences under it, one row for each job that fails or whose last run failed, with its host when it is not this machine and its result, then Sync now (`tackroom sync`), Open view (`tackroom view`) and Refresh, and the time of the check.
+  - Under a launchd job, Run now runs `tackroom cron run [--host HOST] ID`, as the dash's Enter does.
+  - SwiftBar runs the script in a login shell, so tackroom sees the `PATH` of `~/.zprofile` and `~/.zshenv`, not of `~/.zshrc`; a harness found only through `~/.zshrc` is left out of the menu. The script takes `tackroom` from `$TACKROOM_BIN`, then `PATH`, then `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. It needs only what macOS ships, `plutil` among it, and no `jq`.
+  - When `tackroom` is missing or `dash --json` fails, the dropdown is one line that says so.
+  - The refresh interval is in the file name: rename `tackroom.5m.sh` to change it.
+- Checked in SwiftBar 2.1.1 on macOS 27.2.1, against a stub `tackroom` and a demo config: the menu and its actions. The recipe lists what was run.
+
+### Constraint
+
+SwiftBar plugins are scripts that print a menu. Integration goes through `tackroom dash --json` and `tackroom` CLI verbs, and tackroom never edits SwiftBar's settings.
 
 ## Other terminals
 

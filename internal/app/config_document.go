@@ -136,6 +136,7 @@ func (d *configDocument) reloadLocked() error {
 		return fmt.Errorf("clone shared config: %w", err)
 	}
 	mergeConfig(&effective, d.local)
+	applyGlobalRolePreset(&effective)
 	if err := validateConfig(&effective, d.home, true); err != nil {
 		return fmt.Errorf("validate effective config: %w", err)
 	}
@@ -399,6 +400,7 @@ func (d *configDocument) validateRawLocked(layer configLayer, raw []byte) (confi
 		}
 		mergeConfig(&effective, candidate)
 	}
+	applyGlobalRolePreset(&effective)
 	if err := validateConfig(&effective, d.home, true); err != nil {
 		return config{}, fmt.Errorf("effective config: %w", err)
 	}

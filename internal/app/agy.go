@@ -9,9 +9,8 @@ import (
 	"strings"
 )
 
-// Antigravity CLI keeps its user config under ~/.gemini:
-// ~/.gemini/config holds MCP servers and hooks, ~/.gemini/antigravity-cli the
-// CLI-only skills and settings (https://antigravity.google/docs/settings).
+// Antigravity App and Antigravity CLI share ~/.gemini/config for global skills,
+// custom agents, MCP servers, and hooks (https://antigravity.google/docs/skills).
 
 func agyConfigDir(home string) string {
 	return filepath.Join(home, ".gemini", "config")
@@ -264,26 +263,38 @@ func agyHookHandlerMatches(event string, handler map[string]interface{}, entries
 	return false
 }
 
-// checkAgyDuplicateSkills warns when a skill sits in both skill roots the CLI
-// loads that tackroom may have written: ~/.gemini/skills (the Gemini CLI
-// mirror of releases before Gemini CLI support was removed, which Antigravity
-// CLI also reads) and ~/.gemini/antigravity-cli/skills.
+// checkAgyDuplicateSkills warns when a skill sits in more than one global root
+// Antigravity CLI loads: ~/.gemini/config/skills (shared with Antigravity App),
+// ~/.gemini/antigravity-cli/skills (legacy CLI-only), and ~/.gemini/skills
+// (where releases that supported Gemini CLI could mirror skills).
 func checkAgyDuplicateSkills(_ string, home string, cfg config) checkResult {
 	const name = "agy duplicate skills"
 	if !isAgentDetected(cfg, agentAgy) {
 		return checkResult{name, checkStatusPass, agentAgy + " not detected, skipped"}
 	}
-	shared := openCodeSkillDirNames(filepath.Join(home, ".gemini", "skills"))
-	own := openCodeSkillDirNames(filepath.Join(home, ".gemini", "antigravity-cli", "skills"))
+	roots := []struct {
+		label string
+		dir   string
+	}{
+		{"~/.gemini/config/skills", filepath.Join(home, ".gemini", "config", "skills")},
+		{"~/.gemini/antigravity-cli/skills", filepath.Join(home, ".gemini", "antigravity-cli", "skills")},
+		{"~/.gemini/skills", filepath.Join(home, ".gemini", "skills")},
+	}
+	locations := map[string][]string{}
+	for _, r := range roots {
+		for skill := range openCodeSkillDirNames(r.dir) {
+			locations[skill] = append(locations[skill], r.label)
+		}
+	}
 	var dups []string
-	for skill := range own {
-		if shared[skill] {
-			dups = append(dups, skill)
+	for skill, dirs := range locations {
+		if len(dirs) > 1 {
+			dups = append(dups, fmt.Sprintf("%s (%s)", skill, strings.Join(dirs, " + ")))
 		}
 	}
 	if len(dups) > 0 {
 		sort.Strings(dups)
-		return checkResult{name, checkStatusWarn, fmt.Sprintf("%s listed in both ~/.gemini/skills and ~/.gemini/antigravity-cli/skills", strings.Join(dups, ", "))}
+		return checkResult{name, checkStatusWarn, fmt.Sprintf("duplicate skills loaded by agy: %s", strings.Join(dups, ", "))}
 	}
 	return checkResult{name, checkStatusPass, "no duplicate skill listings"}
 }
