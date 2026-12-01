@@ -55,6 +55,9 @@ func renderAgentRole(role agentrole.Role, agent agentConfig) (string, string, bo
 	if h == nil || h.roles == nil {
 		return "", "", false, nil
 	}
+	if agent.RolePreset != "" {
+		role = agentrole.ApplyPreset(role, agent.Name, agent.RolePreset)
+	}
 	if role.Model == "" && agent.RoleModel != "" {
 		role.Model = agent.RoleModel
 	}

@@ -24,7 +24,7 @@ tackroom sync --agents codex,gemini   # limit a run to some harnesses, by key
 | GitHub Copilot CLI | ✓ | ✓ | ~ | ✓ | - | ✓ | - |
 | Grok Build | ✓ | ✓ | ✓ | ✓ | - | ✓ | - |
 | DeepSeek Harness | ✓ | - | ~ | - | - | ✓ | - |
-| Antigravity CLI | ✓ | - | ~ | ✓ | - | ✓ | - |
+| Antigravity | ✓ | ✓ | ~ | ✓ | - | ✓ | - |
 | Kimi Code | ✓ | ✓ | ~ | ✓ | - | - | - |
 | Amp | ✓ | - | ~ | - | - | ✓ | - |
 
@@ -62,7 +62,7 @@ The key is what you write in `tackroom.yaml`, in `--agents`, and in the `agents:
 | GitHub Copilot CLI | `copilot` | `copilot` | `~/.copilot/skills` |
 | Grok Build | `grok` | `grok` | `~/.grok/skills` |
 | DeepSeek Harness | `dsh` | `dsh` | `~/.dsh/skills` |
-| Antigravity CLI | `agy` | `agy` | `~/.gemini/antigravity-cli/skills` |
+| Antigravity | `agy` | `agy` | `~/.gemini/config/skills` |
 | Kimi Code | `kimi` | `kimi` | `~/.kimi-code/skills` |
 | Amp | `amp` | `amp` | `~/.agents/skills` |
 
@@ -90,7 +90,7 @@ Roles follow each harness's `agent_root`; the paths are in [roles.md](roles.md#w
 | GitHub Copilot CLI | `~/.copilot/mcp-config.json` | `~/.copilot/hooks/tackroom.json` | `~/.copilot/copilot-instructions.md` | none |
 | Grok Build | `~/.grok/config.toml` | `~/.grok/hooks/tackroom.json` | `~/.grok/AGENTS.md` | none |
 | DeepSeek Harness | `~/.dsh/cordis.patch.yml` | none | `~/.dsh/AGENTS.md` | none |
-| Antigravity CLI | `~/.gemini/config/mcp_config.json` | `~/.gemini/config/hooks.json` | `~/.gemini/GEMINI.md` | none |
+| Antigravity | `~/.gemini/config/mcp_config.json` | `~/.gemini/config/hooks.json` | `~/.gemini/GEMINI.md` | none |
 | Kimi Code | `~/.kimi-code/mcp.json` | `~/.kimi-code/config.toml` | none | none |
 | Amp | `~/.config/amp/settings.json` | none | `~/.config/amp/AGENTS.md` | none |
 
@@ -131,9 +131,9 @@ Grok Build also reads Claude Code's skills, roles, hooks and MCP servers and dro
 
 MCP servers are written as `tackroom-mcp-<name>` rows in `~/.dsh/cordis.patch.yml`, a file every `dsh` profile applies. tackroom renders no roles or hooks for it. Its root file links to `~/.dsh/AGENTS.md`.
 
-### Antigravity CLI
+### Antigravity
 
-Skills go to `~/.gemini/antigravity-cli/skills` (this CLI only, not Gemini CLI's `~/.gemini/skills`). MCP servers and hooks go to `~/.gemini/config/`, which Gemini CLI does not read. Only stdio MCP servers are written, roles are not rendered yet, and hooks cover `SessionStart`, `Stop`, `PreToolUse` and `PostToolUse`. It shares `~/.gemini/GEMINI.md` with Gemini CLI.
+Skills go to `~/.gemini/config/skills`, roles to `~/.gemini/config/agents/<name>.md`, MCP servers to `~/.gemini/config/mcp_config.json`, and hooks to `~/.gemini/config/hooks.json`. Both Antigravity App (2.0) and Antigravity CLI (`agy`) read `~/.gemini/config/`, while Gemini CLI reads none of those files. Only stdio MCP servers are written, and hooks cover `SessionStart`, `Stop`, `PreToolUse` and `PostToolUse`. It shares `~/.gemini/GEMINI.md` with Gemini CLI. `tackroom doctor` warns if any skill appears in more than one global root loaded by `agy` (`~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`).
 
 ### Devin
 

@@ -460,7 +460,7 @@ func initHarnesses() {
 		},
 
 		agentAgy: {
-			DisplayName: "Antigravity CLI",
+			DisplayName: "Antigravity",
 			Skills:      skillsSymlink,
 			MCP: mcpTargetPtr(mcpTarget{
 				agentName:  agentAgy,
@@ -471,6 +471,7 @@ func initHarnesses() {
 				read:       readJSONMCPServer,
 				rootKey:    "mcpServers",
 			}),
+			roles: roleRenderer(agentAgy),
 			Hooks: &hookTarget{
 				agentName: agentAgy,
 				inspect:   inspectAgyHook,
@@ -484,7 +485,7 @@ func initHarnesses() {
 				Expected:      func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 				NoSetupImport: true,
 			},
-			IntegrationNote: "skills go to ~/.gemini/antigravity-cli/skills (CLI only, not Gemini CLI's ~/.gemini/skills); MCP to ~/.gemini/config/mcp_config.json and hooks to ~/.gemini/config/hooks.json (Gemini CLI reads neither); roles are not rendered yet (agy supports custom agents in ~/.gemini/config/agents, but its tool-name mapping is unverified and `tools` defaults to empty); root file ~/.gemini/GEMINI.md is shared with Gemini CLI",
+			IntegrationNote: "skills go to ~/.gemini/config/skills, roles to ~/.gemini/config/agents/<name>.md, MCP to ~/.gemini/config/mcp_config.json and hooks to ~/.gemini/config/hooks.json (all shared by Antigravity App and agy CLI; Gemini CLI reads none of them); root file ~/.gemini/GEMINI.md is shared with Gemini CLI",
 			doctorChecks: []doctorCheck{
 				{Name: "agy duplicate skills", Run: checkAgyDuplicateSkills},
 			},

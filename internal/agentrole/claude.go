@@ -5,7 +5,7 @@ import "strings"
 func renderClaude(role Role) (string, error) {
 	model := strings.TrimSpace(role.Claude.Model)
 	if model == "" {
-		model = strings.TrimSpace(role.Model)
+		model = claudeModelFor(role.Model)
 	}
 	var b strings.Builder
 	b.WriteString("---\n")
@@ -24,4 +24,17 @@ func renderClaude(role Role) (string, error) {
 	writeYAMLScalar(&b, "color", role.Color)
 	writeGeneratedMarkdownBody(&b, role)
 	return b.String(), nil
+}
+
+func claudeModelFor(model string) string {
+	switch strings.ToLower(strings.TrimSpace(model)) {
+	case "fast":
+		return "haiku"
+	case "balanced":
+		return "sonnet"
+	case "strong":
+		return "opus"
+	default:
+		return strings.TrimSpace(model)
+	}
 }

@@ -54,6 +54,10 @@ type config struct {
 	// defaults to true; only an explicit false disables it and silences the
 	// "periodic sync is off" warning. The per-machine local overlay wins.
 	PeriodicSync *bool `yaml:"periodic_sync,omitempty"`
+	// RolePreset picks a built-in model family preset (anthropic, openai,
+	// google, grok, deepseek, chinese-only, mixed) for rendered roles across
+	// agents that do not set their own role_preset.
+	RolePreset string `yaml:"role_preset,omitempty"`
 }
 
 type uiConfig struct {
@@ -100,9 +104,10 @@ type agentConfig struct {
 	Enabled   bool           `yaml:"enabled"`
 	SkillRoot string         `yaml:"skill_root"`
 	AgentRoot string         `yaml:"agent_root,omitempty"`
-	Detect    string         `yaml:"detect,omitempty"`
-	RoleModel string         `yaml:"role_model,omitempty"`
-	Packages  *[]string      `yaml:"packages,omitempty"`
+	Detect     string         `yaml:"detect,omitempty"`
+	RoleModel  string         `yaml:"role_model,omitempty"`
+	RolePreset string         `yaml:"role_preset,omitempty"`
+	Packages   *[]string      `yaml:"packages,omitempty"`
 	Settings  map[string]any `yaml:"settings,omitempty"`
 }
 
