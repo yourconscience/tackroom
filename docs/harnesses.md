@@ -1,6 +1,6 @@
 # Harnesses
 
-tackroom writes your setup into 16 coding agents, called harnesses, each in its own native format. This page is the capability matrix: what each harness gets today, the key that names it in `tackroom.yaml`, and where its files land. Look here before you rely on a surface in one harness.
+tackroom writes your setup into coding agents, called harnesses, each in its own native format. This page is the capability matrix: what each harness gets today, the key that names it in `tackroom.yaml`, and where its files land. Look here before you rely on a surface in one harness.
 
 ```bash
 tackroom status                       # per harness: synced, drifted, or not detected
