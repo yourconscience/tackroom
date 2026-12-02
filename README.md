@@ -2,7 +2,7 @@
 
 # tackroom
 
-One repo for everything your coding agents read, including the parts that never port: MCP servers, hooks and subagents. 16 harnesses, each in its own format.
+Every coding agent keeps skills, MCP servers, hooks and subagents in its own files and its own format, so a setup built for one does not carry to the next. One repo for everything your coding agents read, including the parts that never port: MCP servers, hooks and subagents. 16 harnesses, each in its own format.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/tackroom-dark.svg">
