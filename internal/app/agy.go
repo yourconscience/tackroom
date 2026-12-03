@@ -266,7 +266,7 @@ func agyHookHandlerMatches(event string, handler map[string]interface{}, entries
 // checkAgyDuplicateSkills warns when a skill sits in more than one global root
 // Antigravity CLI loads: ~/.gemini/config/skills (shared with Antigravity App),
 // ~/.gemini/antigravity-cli/skills (legacy CLI-only), and ~/.gemini/skills
-// (Gemini CLI).
+// (where releases that supported Gemini CLI could mirror skills).
 func checkAgyDuplicateSkills(_ string, home string, cfg config) checkResult {
 	const name = "agy duplicate skills"
 	if !isAgentDetected(cfg, agentAgy) {

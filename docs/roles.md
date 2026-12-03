@@ -40,14 +40,14 @@ You review code changes. Report findings; do not edit files.
 | Cursor | Markdown | `~/.cursor/agents/<name>.md` |
 | GitHub Copilot CLI | Markdown | `~/.copilot/agents/<name>.agent.md` |
 | Grok Build | Markdown | `~/.grok/agents/<name>.md` |
-| Gemini CLI | Markdown, `kind: local` | `~/.gemini/agents/<name>.md` |
 | Antigravity | Markdown | `~/.gemini/config/agents/<name>.md` |
 | Kimi Code | Markdown | `~/.kimi-code/agents/<name>.md` |
 
 Paths follow each harness's `agent_root` in `tackroom.yaml`.
 
-- Amp, Devin and DeepSeek Harness have no role surface tackroom can render, so it writes them none.
+- Amp, Devin, Kiro and DeepSeek Harness have no role surface tackroom can render, so it writes them none.
 - Devin loads the role files in `~/.agents/agents/` itself when that is your config root, with their tool names as written ([harnesses.md](harnesses.md#devin)).
+- Kiro reads custom agents from `~/.kiro/agents/`, but its `tools` field takes category tags whose members the docs read so far do not list, so a role's tools cannot be mapped without guessing ([harnesses.md](harnesses.md#kiro)).
 - Pi role files do nothing unless the `pi-subagents` package is installed; declare it under the Pi agent's `packages:` in `tackroom.yaml`.
 
 ## Choose a model
@@ -61,7 +61,7 @@ Paths follow each harness's `agent_root` in `tackroom.yaml`.
 | Factory Droid | `custom:gpt-5.5(low)`, `(medium)` or `(high)`; no model gives `inherit` | `droid.model` |
 | Codex | omitted, so Codex uses its own default | `codex.model` |
 | OMP | `haiku`, `sonnet`, or `opus` | `omp.model` |
-| Pi, OpenCode, GitHub Copilot CLI, Grok Build, Gemini CLI | omitted, so the harness inherits | `pi.model`, `opencode.model`, `copilot.model`, `grok.model`, `gemini.model` |
+| Pi, OpenCode, GitHub Copilot CLI, Grok Build | omitted, so the harness inherits | `pi.model`, `opencode.model`, `copilot.model`, `grok.model` |
 | Cursor, Qwen Code | `inherit` | `cursor.model`, `qwen.model` |
 | Kimi Code | no model is written | none |
 
@@ -83,23 +83,23 @@ Set `role_preset` at the top level of `tackroom.yaml` (or `tackroom.local.yaml`)
 
 OMP, OpenCode and Pi get `provider/model` ids, and the other harnesses get the bare model id. Antigravity maps tiers to `flash` / `inherit` / `pro`.
 
-Claude Code, Codex, Gemini CLI and Grok Build each run one vendor's models, so a preset entry from another vendor is skipped there. The role is then left as written: a tier keeps what that harness does with it (the table above), and a role with no `model` stays without one or takes `role_model`. A role default from another vendor falls back to the preset's entry for the role's tier. With `role_preset: us`, `reviewer` gets `gpt-6.1-sol` in Codex and `claude-opus-5-5` in Claude Code; with `role_preset: openai`, Claude Code roles get no `gpt-*` model.
+Claude Code, Codex and Grok Build each run one vendor's models, so a preset entry from another vendor is skipped there. The role is then left as written: a tier keeps what that harness does with it (the table above), and a role with no `model` stays without one or takes `role_model`. A role default from another vendor falls back to the preset's entry for the role's tier. With `role_preset: us`, `reviewer` gets `gpt-6.1-sol` in Codex and `claude-opus-5-5` in Claude Code; with `role_preset: openai`, Claude Code roles get no `gpt-*` model.
 
 When a role leaves `model:` unset, `architect` and `reviewer` default to `strong`, `evaluator` / `explore` / `quick_task` to `fast`, and other roles to `balanced`. A role's own exact `model:` or per-harness override always wins over `role_preset`, and `role_preset` wins over `role_model`.
 
 To pin one model for all roles that declare none without a preset, set `role_model` on the agent entry in `tackroom.yaml`; a role's own `model` or per-harness override always wins.
 
-Other per-harness keys: `agy.tools`, `agy.main_agent`, `agy.subagent`, `agy.command_execution_policy`, `codex.model_reasoning_effort`, `omp.thinking-level`, `pi.thinking`, `droid.reasoning_effort`, `droid.tools`, `opencode.temperature`, `opencode.mode`, `qwen.approval_mode`, `qwen.tools`, `cursor.readonly`, `gemini.tools`.
+Other per-harness keys: `agy.tools`, `agy.main_agent`, `agy.subagent`, `agy.command_execution_policy`, `codex.model_reasoning_effort`, `omp.thinking-level`, `pi.thinking`, `droid.reasoning_effort`, `droid.tools`, `opencode.temperature`, `opencode.mode`, `qwen.approval_mode`, `qwen.tools`, `cursor.readonly`.
 
 ## Tools
 
 Canonical tool names are mapped per harness. Claude Code and Grok Build keep the names as written (Grok Build resolves them itself).
 
-Antigravity, Gemini CLI, Qwen Code, GitHub Copilot CLI, Pi, OMP, Factory Droid and Kimi Code get their own built-in names, for example `read_file`, `edit_file`, `write_file`, `run_command` and `search_web` for Antigravity, `read_file`, `replace` and `run_shell_command` for Gemini CLI, and `read`, `edit` and `execute` for GitHub Copilot CLI. Names without an equivalent are dropped; Factory Droid falls back to read-only tools when none map. For Antigravity, `Glob` and `Grep` become `read_file`, `WebFetch` becomes `search_web`, and `Bash` becomes `run_command` with `manage_task`, as Antigravity CLI's own guide for importing Claude Code subagents maps them. These are the nearest tools, not equals: `read_file` reads one file by its path, so a role needs `Bash` to list or search files there.
+Antigravity, Qwen Code, GitHub Copilot CLI, Pi, OMP, Factory Droid and Kimi Code get their own built-in names, for example `read_file`, `edit_file`, `write_file`, `run_command` and `search_web` for Antigravity, and `read`, `edit` and `execute` for GitHub Copilot CLI. Names without an equivalent are dropped; Factory Droid falls back to read-only tools when none map. For Antigravity, `Glob` and `Grep` become `read_file`, `WebFetch` becomes `search_web`, and `Bash` becomes `run_command` with `manage_task`, as Antigravity CLI's own guide for importing Claude Code subagents maps them. These are the nearest tools, not equals: `read_file` reads one file by its path, so a role needs `Bash` to list or search files there.
 
 Kimi Code grants every tool to an agent with no `tools` key, so a role whose tools all lack a Kimi Code equivalent fails to render instead of widening. Cursor has no per-agent tool list; `cursor.readonly: true` is its only restriction.
 
 `tools: []` (or `tools: ""`) gives a role no tools, for example a judge that only reads the text it is given. `agy.tools: []` does that for the Antigravity copy alone. Leaving `tools` out gives the harness default, which is usually every tool. Antigravity gives an agent without `tools` only a small read-only set, so there a role that leaves `tools` out gets `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task` and `search_web` written.
 
-- Antigravity, Claude Code, GitHub Copilot CLI, Gemini CLI, Kimi Code and OMP get `tools: []`, and Pi gets a bare `tools:`.
+- Antigravity, Claude Code, GitHub Copilot CLI, Kimi Code and OMP get `tools: []`, and Pi gets a bare `tools:`.
 - Codex, Cursor, Factory Droid, OpenCode, Qwen Code and Grok Build have no way to give an agent no tools, so their copy of such a role gets that harness's default.

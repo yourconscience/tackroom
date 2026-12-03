@@ -171,7 +171,6 @@ func defaultTierForRole(name string) string {
 var harnessVendor = map[string]string{
 	"claude": "anthropic",
 	"codex":  "openai",
-	"gemini": "google",
 	"grok":   "x-ai",
 }
 
@@ -212,8 +211,6 @@ func hasHarnessModelOverride(role Role, harness string) bool {
 		return strings.TrimSpace(role.Copilot.Model) != ""
 	case "grok":
 		return strings.TrimSpace(role.Grok.Model) != ""
-	case "gemini":
-		return strings.TrimSpace(role.Gemini.Model) != ""
 	case "agy":
 		return strings.TrimSpace(role.Agy.Model) != ""
 	default:
