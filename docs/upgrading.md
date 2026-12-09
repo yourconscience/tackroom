@@ -10,6 +10,7 @@ To get roles in Antigravity on a machine with an existing config, run `tackroom 
 - New: `role_preset` in `tackroom.yaml`, for the whole config or for one agent, resolves the tiers `fast`, `balanced` and `strong`, and roles with no `model`, to one model family: `anthropic`, `openai`, `google`, `grok`, `deepseek`, `chinese` or `us`. Claude Code, Codex, Gemini CLI and Grok Build skip a preset entry from another vendor. See [roles.md](roles.md#model-family-presets-role_preset).
 - New: `model` in a role takes the vendor-neutral tiers `fast`, `balanced` and `strong`, next to `haiku`, `sonnet` and `opus`.
 - Changed: a new config gives Antigravity `skill_root: ~/.gemini/config/skills`, the root Antigravity App and `agy` share, in place of `~/.gemini/antigravity-cli/skills`. An existing config keeps the root it has. `tackroom doctor` warns when a skill is in more than one root `agy` loads ([harnesses.md](harnesses.md#antigravity)).
+- Changed: `tackroom doctor` warns about an `AGENTS.md` over 16KB, up from 8KB.
 
 ## To 3.3
 
