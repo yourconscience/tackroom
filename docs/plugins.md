@@ -1,6 +1,6 @@
 # Plugins
 
-tackroom handles three kinds of plugin: Claude Code plugins, which keep their native layout and load in place from your config root; agent-plugins-spec sources, whose skills and MCP servers sync like any other source's or reach Codex as a native plugin; and plugins on GitHub that Claude Code installs natively from a pinned external source. Its own sync and jobs panel ships as a Claude Code plugin and a Pi package. Use this page to add any of them, or to get that panel.
+tackroom handles three kinds of plugin: Claude Code plugins, which keep their native layout and load in place from your config root; agent-plugins-spec sources, whose skills and MCP servers sync like any other source's or reach Codex as a native plugin; and plugins on GitHub that Claude Code installs natively from a pinned external source. Its own sync and jobs panel ships as a Claude Code plugin, a Pi package and a bb plugin. Use this page to add any of them, or to get that panel.
 
 ```bash
 tackroom sync        # registers the marketplace and enables its plugins
@@ -160,3 +160,32 @@ With tackroom 2.6 or newer the pane also syncs and edits, as the [Herdr panel](t
 ### Pi
 
 `/tackroom` lists the jobs with the sync status in the title; picking one shows its details and the same actions. Pi uses `tackroom` from the `PATH` and follows `$TACKROOM_HOME`.
+
+## tackroom in bb
+
+[bb](https://getbb.app) can show tackroom as a tab in the side panel of every thread, from the bb plugin in [`integrations/bb/`](https://github.com/yourconscience/tackroom/tree/main/integrations/bb). It needs tackroom 3.3 or newer, for `tackroom dash --json`. From a checkout:
+
+```bash
+cd integrations/bb
+npm install
+bb plugin install .
+bb plugin list       # tackroom@0.1.0  running
+```
+
+bb registers the folder in place and builds it; after a pull, run `bb plugin install .` there again. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` on the machine bb's server runs on, with that machine's `PATH`, never in the browser. Under the dash's headline and a refresh button it has four views:
+
+- **Now.** What needs you, each with its own buttons: harnesses that need a sync (Review sync), a broken harness, a machine with uncommitted changes in the config root (Show changes, Ask agent to commit) or one that fails (Check again, Ask agent), and a cron job that fails (Run now, Open log, Ask agent). Then the harnesses with the Sync button, and tiles with the counts that open the other views.
+- **Crons.** Every job from `tackroom cron collect`, failing ones first, with its schedule and last run, and Run now, or Resume, on the row. A job opens into its details, with Run now and Pause, or Resume when it is paused, on launchd jobs, through `tackroom cron run|pause|resume`, and Open log, which shows a job's log on this machine in bb's file preview. As in the dash, an action runs only on a job that is still in the last collect; otherwise the tab says to refresh.
+- **Config.** The MCP servers from `tackroom config inventory`, each with a switch that runs `tackroom config set mcp_servers/NAME/enabled true|false` and then opens the sync plan: nothing reaches an agent until that plan is applied. Below them the skills with a filter, the pinned sources from `tackroom skill sources --json`, the hooks and the roles.
+- **Machines.** Every machine from `tackroom hosts --json`, with its tackroom version, config commit, uncommitted changes and what is out of sync. Show changes lists `git status --short` of this machine's config root. Where the scan offers a fix, Fix shows `tackroom hosts fix --dry-run`, and Run fix applies it only while that is still the plan; otherwise the new preview shows.
+
+The Sync button shows the plan of `tackroom sync --dry-run --json` above the view: each change once with the harnesses it touches, and in red what the sync removes or overwrites. It applies that plan alone with `tackroom sync --plan-digest`; when the plan or the config changed since it loaded, nothing is applied and the tab shows the refusal.
+
+Ask agent adds a prompt about the problem to the end of the thread's message, to edit and send; on a phone the panel closes so the message box shows.
+
+The tab shows the last answer at once, from memory or, after bb restarts, from disk, and checks again behind it: a machine that does not answer over SSH holds the check for ssh's 10-second connect timeout, and the new answer replaces the old one when it comes. An answer under a minute old is not checked again; the refresh button always checks. Two settings match the Claude Code plugin's options: `tackroom`, the program to run, and `config`, the full path of a config file other than the default.
+
+```bash
+bb plugin config tackroom set tackroom /usr/local/bin/tackroom
+bb plugin config tackroom set config /path/to/tackroom.yaml
+```
