@@ -1,23 +1,50 @@
-// The tackroom tab: the dash's answer, the harnesses, the machines and the
-// crons, with Sync and Run now, Pause and Resume. Every read and action is an
-// RPC to server.ts, which runs tackroom on the bb host.
+// The tackroom tab. Four views over the same RPCs to server.ts, which runs
+// tackroom on the bb host:
+//   Now       what needs you, each with its fix, then Sync and the counts
+//   Crons     every job, Run now on the row, the rest when it opens
+//   Config    MCP servers you can turn on and off, skills, sources, hooks
+//   Machines  every machine, with Check again, Fix and the config's changes
+// "Ask agent" puts a prompt about the problem into this thread's composer.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
+  useBbNavigate,
   useRpc,
-  experimental_InfoList as InfoList,
-  experimental_InfoListRow as InfoListRow,
-  experimental_InfoSection as InfoSection,
+  experimental_useActiveComposer as useActiveComposer,
+  experimental_useAppPanel as useAppPanel,
   experimental_useTabVisible as useTabVisible,
 } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
-import type { Dash, Job, Overview, Plan, rpcContract } from "./server";
+import type {
+  Dash,
+  Inventory,
+  Job,
+  Machine,
+  Overview,
+  Plan,
+  rpcContract,
+} from "./server";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
 type Verb = Job["verbs"][number];
 type Review = Plan & { error: string; isStale: boolean };
+type View = "now" | "crons" | "config" | "machines";
+type Action = {
+  label: string;
+  icon: string;
+  onClick: () => void;
+  primary?: boolean;
+  busyKey?: string;
+};
+type Problem = {
+  key: string;
+  health: string;
+  title: string;
+  detail: string;
+  actions: Action[];
+};
 
 const ORDER = ["fail", "warn", "idle", "ok", "paused"];
 const HEALTH: Record<string, string> = {
@@ -49,15 +76,14 @@ const TEXT_TONE: Record<string, string> = {
   warn: "text-warning-text",
   fail: "text-destructive-text",
 };
-// On a phone the panel is a full-screen shelf; its sections become bordered
-// cards like the thread's own cards.
-const PHONE_CARD =
-  "max-md:rounded-xl max-md:border max-md:border-border max-md:px-4 max-md:py-3";
 const VERB: Record<Verb, [string, string, string]> = {
   run: ["Run now", "Started", "Play"],
   pause: ["Pause", "Paused", "Pause"],
   resume: ["Resume", "Resumed", "Play"],
 };
+const CARD = "flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3";
+// Raw buttons get the same 44px touch height the Button component has.
+const TOUCH = "pointer-coarse:min-h-11";
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -67,6 +93,7 @@ const rank = (health: string) =>
   ORDER.includes(health) ? ORDER.indexOf(health) : ORDER.length;
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
+const isPhone = () => window.matchMedia("(max-width: 767px)").matches;
 
 function ago(iso: string, now: number) {
   const at = Date.parse(iso);
@@ -100,19 +127,13 @@ function grouped(lines: string[]) {
   return [...out];
 }
 
-function Status({
-  health,
-  className,
-}: {
-  health: string;
-  className?: string;
-}) {
+function Status({ health, className }: { health: string; className?: string }) {
   return (
     <Icon
       name={ICON[health] ?? "Circle"}
       aria-hidden
       className={cn(
-        "size-3 shrink-0",
+        "size-4 shrink-0",
         ICON_TONE[health] ?? "text-muted-foreground",
         className,
       )}
@@ -133,21 +154,98 @@ function Note({ children, tone }: { children: ReactNode; tone?: string }) {
   );
 }
 
-// Text at a row's trailing edge: inline, since the row may be a button.
-function Tag({ children, tone }: { children: ReactNode; tone?: string }) {
+function Section({
+  title,
+  count,
+  trailing,
+  children,
+}: {
+  title: string;
+  count?: number;
+  trailing?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <span
-      className={cn(
-        "whitespace-nowrap text-xs",
-        tone ? TEXT_TONE[tone] : "text-muted-foreground",
-      )}
-    >
+    <section className={CARD}>
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-medium text-foreground">{title}</h3>
+        {count !== undefined ? (
+          <span className="rounded-full bg-surface-recessed px-1.5 text-xs text-muted-foreground">
+            {count}
+          </span>
+        ) : null}
+        <div className="ml-auto flex items-center gap-2">{trailing}</div>
+      </div>
       {children}
-    </span>
+    </section>
   );
 }
 
-function Header({
+function Actions({ actions, busy }: { actions: Action[]; busy: string }) {
+  if (actions.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {actions.map((action) => (
+        <Button
+          key={action.label}
+          size="sm"
+          variant={action.primary ? "default" : "outline"}
+          disabled={busy !== ""}
+          onClick={action.onClick}
+        >
+          <Icon name={action.icon} />
+          {action.busyKey && busy === action.busyKey ? "Working…" : action.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+// An on/off switch with the touch height of a button.
+function Switch({
+  checked,
+  label,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  label: string;
+  disabled: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "flex shrink-0 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-50",
+        TOUCH,
+        "pointer-coarse:min-w-11",
+      )}
+    >
+      <span
+        className={cn(
+          "relative h-5 w-9 rounded-full transition-colors",
+          checked ? "bg-primary" : "bg-muted-foreground/30",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 size-4 rounded-full bg-background shadow transition-[left]",
+            checked ? "left-[1.125rem]" : "left-0.5",
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
+function StatusCard({
   dash,
   error,
   loadedAt,
@@ -161,8 +259,8 @@ function Header({
   onRefresh: () => void;
 }) {
   return (
-    <div className="flex items-start gap-2">
-      <Status health={dash?.level ?? "idle"} className="mt-0.5 size-4" />
+    <div className={cn(CARD, "flex-row items-start gap-3")}>
+      <Status health={dash?.level ?? "idle"} className="mt-0.5 size-5" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-sm font-medium text-foreground">
           {dash ? dash.title : "Status unknown"}
@@ -170,18 +268,16 @@ function Header({
         {dash?.notes.map((note) => <Note key={note}>{note}</Note>)}
         {error ? <Note tone="fail">{error}</Note> : null}
         <Note>
-          {isLoading
-            ? "Checking…"
-            : loadedAt
-              ? `Checked at ${clock(loadedAt)}`
-              : ""}
+          {[loadedAt ? `Checked at ${clock(loadedAt)}` : "", isLoading ? "updating…" : ""]
+            .filter(Boolean)
+            .join(" · ")}
         </Note>
       </div>
       <Button
         variant="ghost"
         size="icon"
-        className="size-7 shrink-0 text-muted-foreground"
-        aria-label="Refresh"
+        className="size-8 shrink-0 text-muted-foreground"
+        aria-label="Check again"
         disabled={isLoading}
         onClick={onRefresh}
       >
@@ -191,31 +287,53 @@ function Header({
   );
 }
 
-function Counts({ counts }: { counts: Dash["counts"] }) {
-  const n = (value: number | null) => (value === null ? "?" : String(value));
+function ViewTabs({
+  view,
+  onView,
+  alerts,
+}: {
+  view: View;
+  onView: (view: View) => void;
+  alerts: Partial<Record<View, string>>;
+}) {
+  const views: [View, string][] = [
+    ["now", "Now"],
+    ["crons", "Crons"],
+    ["config", "Config"],
+    ["machines", "Machines"],
+  ];
 
   return (
-    <Note>
-      {[
-        `${n(counts.skills)} skills`,
-        `${n(counts.roles)} roles`,
-        `${n(counts.mcp)} MCP`,
-        `${n(counts.hooks)} hooks`,
-        `${n(counts.crons)} crons`,
-      ].join(" · ")}
-    </Note>
-  );
-}
-
-function Change({ what, agents, tone }: { what: string; agents: string[]; tone?: string }) {
-  return (
-    <div className="flex flex-col">
-      <p className={cn("break-words text-xs", tone ? TEXT_TONE[tone] : "text-foreground")}>
-        {what}
-      </p>
-      {agents.length > 0 ? (
-        <p className="pl-3 text-xs text-muted-foreground">{agents.join(", ")}</p>
-      ) : null}
+    <div
+      role="tablist"
+      aria-label="tackroom views"
+      className="grid grid-cols-4 gap-1 rounded-xl bg-surface-recessed p-1"
+    >
+      {views.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={view === id}
+          onClick={() => onView(id)}
+          className={cn(
+            "relative flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
+            TOUCH,
+            view === id && "bg-card text-foreground shadow-sm",
+          )}
+        >
+          {label}
+          {alerts[id] ? (
+            <span
+              aria-label={alerts[id] === "fail" ? "has failures" : "needs attention"}
+              className={cn(
+                "size-1.5 rounded-full",
+                alerts[id] === "fail" ? "bg-destructive" : "bg-warning",
+              )}
+            />
+          ) : null}
+        </button>
+      ))}
     </div>
   );
 }
@@ -239,13 +357,18 @@ function ReviewCard({
     (!review.synced || changes.length > 0 || removes.length > 0);
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
-      <p className="text-sm font-medium text-foreground">Sync</p>
+    <section className={cn(CARD, "border-primary/50")}>
+      <h3 className="text-sm font-medium text-foreground">Sync plan</h3>
       {changes.length === 0 && removes.length === 0 ? (
         <Note>Nothing to change.</Note>
       ) : null}
       {changes.map(([what, agents]) => (
-        <Change key={what} what={what} agents={agents} />
+        <div key={what} className="flex flex-col">
+          <p className="break-words text-xs text-foreground">{what}</p>
+          {agents.length > 0 ? (
+            <p className="pl-3 text-xs text-muted-foreground">{agents.join(", ")}</p>
+          ) : null}
+        </div>
       ))}
       {removes.length > 0 ? (
         <div className="flex flex-col gap-1">
@@ -253,31 +376,25 @@ function ReviewCard({
             Removes or overwrites
           </p>
           {removes.map(([what, agents]) => (
-            <Change key={what} what={what} agents={agents} tone="fail" />
+            <p key={what} className="break-words text-xs text-destructive-text">
+              {what}
+              {agents.length > 0 ? ` (${agents.join(", ")})` : ""}
+            </p>
           ))}
         </div>
       ) : null}
       {canApply ? (
         <Note>
           Sync applies this plan from the config it was made from. If the plan
-          or the config changed since it loaded, nothing is applied. Edits
-          inside skill and role files are not checked.
+          or the config changed since it loaded, nothing is applied.
         </Note>
       ) : null}
       {review.error ? <Note tone="fail">{review.error}</Note> : null}
       {review.isStale ? (
-        <Note>
-          Nothing more is applied from this plan. Cancel, then press Sync for
-          the current one.
-        </Note>
+        <Note>Nothing more is applied from this plan. Close it and press Sync again.</Note>
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy !== ""}
-          onClick={onCancel}
-        >
+        <Button size="sm" variant="outline" disabled={busy !== ""} onClick={onCancel}>
           {canApply ? "Cancel" : "Close"}
         </Button>
         {canApply ? (
@@ -295,230 +412,277 @@ function ReviewCard({
           </Button>
         ) : null}
       </div>
+    </section>
+  );
+}
+
+function ProblemRow({ problem, busy }: { problem: Problem; busy: string }) {
+  return (
+    <div className="flex flex-col gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0">
+      <div className="flex items-start gap-2">
+        <Status health={problem.health} className="mt-0.5" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="text-sm text-foreground">{problem.title}</p>
+          {problem.detail ? <Note>{problem.detail}</Note> : null}
+        </div>
+      </div>
+      <div className="pl-6">
+        <Actions actions={problem.actions} busy={busy} />
+      </div>
     </div>
   );
 }
 
-function Harnesses({
-  harnesses,
-  busy,
-  onSync,
+function Tile({
+  value,
+  label,
+  onClick,
 }: {
-  harnesses: Dash["harnesses"];
-  busy: string;
-  onSync: () => void;
+  value: number | null;
+  label: string;
+  onClick: () => void;
 }) {
-  const waiting = harnesses.needs_sync.length + harnesses.broken.length;
-
   return (
-    <InfoSection
-      label="Harnesses"
-      count={harnesses.synced + waiting}
-      trailing={
-        <Button
-          size="sm"
-          variant={harnesses.needs_sync.length > 0 ? "default" : "outline"}
-          className="h-6 px-2"
-          disabled={busy !== ""}
-          onClick={onSync}
-        >
-          {busy === "plan" ? "Loading…" : "Sync"}
-        </Button>
-      }
-    >
-      {harnesses.broken.map((name) => (
-        <InfoListRow
-          key={`broken:${name}`}
-          leading={<Status health="fail" />}
-          name={name}
-          trailing={<Tag tone="fail">conflict or unreadable config</Tag>}
-        />
-      ))}
-      {harnesses.needs_sync.map((name) => (
-        <InfoListRow
-          key={`sync:${name}`}
-          leading={<Status health="warn" />}
-          name={name}
-          trailing={<Tag tone="warn">needs sync</Tag>}
-        />
-      ))}
-      {harnesses.synced + waiting === 0 ? (
-        <InfoListRow
-          leading={<Status health="idle" />}
-          name="No harnesses found"
-        />
-      ) : (
-        <InfoListRow
-          leading={<Status health="ok" />}
-          name={
-            waiting === 0
-              ? `All ${plural(harnesses.synced, "harness", "harnesses")} in sync`
-              : `${harnesses.synced} in sync`
-          }
-        />
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex cursor-pointer flex-col items-start rounded-lg border border-border px-3 py-2 text-left transition-colors hover:bg-state-hover",
+        TOUCH,
       )}
-    </InfoSection>
+    >
+      <span className="text-base font-medium text-foreground">
+        {value === null ? "?" : value}
+      </span>
+      <span className="text-xs text-muted-foreground">{label}</span>
+    </button>
   );
 }
 
-function Machines({ machines }: { machines: Dash["machines"] }) {
-  return (
-    <InfoSection label="Machines" count={machines.length}>
-      {machines.map((machine) => (
-        <div key={machine.host} className="flex flex-col">
-          <InfoListRow
-            leading={<Status health={machine.health} />}
-            name={hostName(machine.host)}
-            trailing={
-              <Tag tone={machine.health}>
-                {MACHINE[machine.health] ?? machine.health}
-              </Tag>
-            }
-          />
-          <div className="pb-1 pl-5">
-            <Note>{machine.summary}</Note>
-          </div>
-        </div>
-      ))}
-    </InfoSection>
-  );
-}
-
-function JobDetail({
+function JobRow({
   job,
+  open,
   busy,
+  now,
+  onToggle,
   onAct,
+  extra,
 }: {
   job: Job;
+  open: boolean;
   busy: string;
+  now: number;
+  onToggle: () => void;
   onAct: (job: Job, verb: Verb) => void;
+  extra: Action[];
 }) {
+  const quick: Verb | null = job.verbs.includes("run")
+    ? "run"
+    : job.verbs.includes("resume")
+      ? "resume"
+      : null;
+  const meta = [
+    hostName(job.host),
+    job.schedule,
+    job.health === "paused" ? "paused" : ago(job.lastRun, now),
+  ].filter(Boolean);
   const facts = [
     ["Health", HEALTH[job.health] ?? job.health],
-    ["ID", job.id],
-    ["Where", `${job.source} on ${hostName(job.host)}`],
-    ["Schedule", job.schedule],
-    ["Last run", job.lastRun],
     ["Result", job.result],
+    ["Where", `${job.source} on ${hostName(job.host)}`],
+    ["ID", job.id],
     ["Command", job.command],
     ["Log", job.log],
   ].filter(([, value]) => value);
 
   return (
-    <div className="flex flex-col gap-1 pb-2 pl-5">
-      {job.problems.map((problem) => (
-        <Note key={problem} tone="fail">
-          {problem}
-        </Note>
-      ))}
-      {facts.map(([label, value]) => (
-        <Note key={label}>
-          {label}: {value}
-        </Note>
-      ))}
-      {job.verbs.length > 0 ? (
-        <div className="flex flex-wrap gap-2 pt-1">
-          {job.verbs.map((verb) => (
-            <Button
-              key={verb}
-              size="sm"
-              variant="outline"
-              className="h-7 px-2"
-              disabled={busy !== ""}
-              onClick={() => onAct(job, verb)}
-            >
-              <Icon name={VERB[verb][2]} />
-              {busy === `${verb}:${jobKey(job)}` ? "Working…" : VERB[verb][0]}
-            </Button>
+    <div className="flex flex-col border-t border-border first:border-t-0">
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className={cn(
+            "flex min-w-0 flex-1 cursor-pointer items-start gap-2 py-2 text-left",
+            TOUCH,
+          )}
+        >
+          <Status health={job.health} className="mt-0.5" />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm text-foreground">{job.name}</span>
+            <span className="truncate text-xs text-muted-foreground">
+              {meta.join(" · ")}
+            </span>
+          </span>
+        </button>
+        {quick ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 shrink-0 text-muted-foreground"
+            aria-label={`${VERB[quick][0]}: ${job.name}`}
+            disabled={busy !== ""}
+            onClick={() => onAct(job, quick)}
+          >
+            <Icon name={busy === `${quick}:${jobKey(job)}` ? "Spinner" : "Play"} />
+          </Button>
+        ) : null}
+        <Icon
+          name="ChevronDown"
+          aria-hidden
+          className={cn(
+            "size-4 shrink-0 text-muted-foreground transition-transform",
+            open && "rotate-180",
+          )}
+        />
+      </div>
+      {open ? (
+        <div className="flex flex-col gap-2 pb-3 pl-6">
+          {job.problems.map((problem) => (
+            <Note key={problem} tone="fail">
+              {problem}
+            </Note>
           ))}
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+            {facts.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="break-all text-foreground">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <Actions
+            busy={busy}
+            actions={[
+              ...job.verbs.map((verb) => ({
+                label: VERB[verb][0],
+                icon: VERB[verb][2],
+                primary: verb === "run" && job.health === "fail",
+                busyKey: `${verb}:${jobKey(job)}`,
+                onClick: () => onAct(job, verb),
+              })),
+              ...extra,
+            ]}
+          />
+          {job.verbs.length === 0 ? (
+            <Note>Only launchd jobs can be run or paused from here.</Note>
+          ) : null}
         </div>
-      ) : (
-        <Note>Only launchd jobs have actions here.</Note>
-      )}
+      ) : null}
     </div>
   );
 }
 
-function Crons({
-  jobs,
-  error,
+function MachineCard({
+  machine,
   busy,
-  onAct,
+  changes,
+  fixPlan,
+  onChanges,
+  onFix,
+  onAsk,
 }: {
-  jobs: Job[] | null;
-  error: string;
+  machine: Machine;
   busy: string;
-  onAct: (job: Job, verb: Verb) => void;
+  changes: { root: string; lines: string[] } | null;
+  fixPlan: string;
+  onChanges: () => void;
+  onFix: (dryRun: boolean) => void;
+  onAsk: () => void;
 }) {
-  const [open, setOpen] = useState("");
-  const now = Date.now();
-  const sorted = [...(jobs ?? [])].sort(
-    (a, b) => rank(a.health) - rank(b.health) || a.name.localeCompare(b.name),
-  );
-  const failing = sorted.filter((job) => job.health === "fail").length;
-  const warning = sorted.filter((job) => job.health === "warn").length;
-  const attention = [
-    ...(failing > 0 ? [`${failing} failing`] : []),
-    ...(warning > 0 ? [`${warning} last run failed`] : []),
-  ].join(", ");
+  const facts = [
+    ["tackroom", machine.version],
+    ["Config", machine.commit ? `${machine.commit}${machine.relation && machine.relation !== "same" ? ` (${machine.relation})` : ""}` : ""],
+    ["Uncommitted", machine.dirty > 0 ? String(machine.dirty) : ""],
+    ["Out of sync", machine.outOfSync.join(", ")],
+  ].filter(([, value]) => value);
+  const actions: Action[] = [
+    ...(machine.canFix
+      ? [{
+          label: fixPlan ? "Run fix" : "Fix",
+          icon: "ToolCase",
+          primary: true,
+          busyKey: `fix:${machine.host}`,
+          onClick: () => onFix(!fixPlan),
+        }]
+      : []),
+    ...(machine.host === "local" && machine.dirty > 0
+      ? [{
+          label: changes ? "Hide changes" : "Show changes",
+          icon: "FileText",
+          busyKey: "changes",
+          onClick: onChanges,
+        }]
+      : []),
+    ...(machine.health !== "ok"
+      ? [{ label: "Ask agent", icon: "Bot", onClick: onAsk }]
+      : []),
+  ];
 
   return (
-    <InfoSection
-      label="Crons"
-      count={sorted.length}
-      accessory={
-        attention ? (
-          <span
-            className={cn("text-xs", TEXT_TONE[failing > 0 ? "fail" : "warn"])}
-          >
-            {attention}
-          </span>
-        ) : undefined
-      }
-    >
-      {error ? <Note tone="fail">{error}</Note> : null}
-      {jobs !== null && sorted.length === 0 ? <Note>No crons found.</Note> : null}
-      <InfoList
-        items={sorted}
-        getKey={jobKey}
-        // Every job that needs attention stays in view.
-        limit={Math.max(5, failing + warning)}
-        renderItem={(job) => {
-          const key = jobKey(job);
-
-          return (
-            <div className="flex flex-col">
-              <InfoListRow
-                leading={<Status health={job.health} />}
-                leadingLabel={HEALTH[job.health] ?? job.health}
-                name={job.name}
-                context={hostName(job.host)}
-                trailing={
-                  <Tag>
-                    {job.health === "paused" ? "paused" : ago(job.lastRun, now)}
-                  </Tag>
-                }
-                onSelect={() => setOpen(open === key ? "" : key)}
-              />
-              {open === key ? (
-                <JobDetail job={job} busy={busy} onAct={onAct} />
-              ) : null}
+    <section className={CARD}>
+      <div className="flex items-start gap-2">
+        <Status health={machine.health} className="mt-0.5" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex items-baseline gap-2">
+            <p className="text-sm font-medium text-foreground">{hostName(machine.host)}</p>
+            <span className={cn("ml-auto text-xs", TEXT_TONE[machine.health])}>
+              {MACHINE[machine.health] ?? machine.health}
+            </span>
+          </div>
+          <Note>{machine.summary}</Note>
+        </div>
+      </div>
+      {facts.length > 0 ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 pl-6 text-xs">
+          {facts.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-all text-foreground">{value}</dd>
             </div>
-          );
-        }}
-      />
-    </InfoSection>
+          ))}
+        </dl>
+      ) : null}
+      {changes ? (
+        <div className="ml-6 flex max-h-60 flex-col overflow-auto rounded-lg bg-surface-recessed px-3 py-2 font-mono text-xs text-foreground">
+          {changes.lines.length === 0 ? "No changes" : changes.lines.map((line) => (
+            <span key={line} className="whitespace-pre">{line}</span>
+          ))}
+        </div>
+      ) : null}
+      {fixPlan ? (
+        <pre className="ml-6 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-recessed px-3 py-2 text-xs text-foreground">
+          {fixPlan}
+        </pre>
+      ) : null}
+      <div className="pl-6">
+        <Actions actions={actions} busy={busy} />
+      </div>
+    </section>
   );
 }
 
 export function TackroomTab() {
   const rpc = useRpc<typeof rpcContract>();
+  const navigate = useBbNavigate();
+  const composer = useActiveComposer();
+  const panel = useAppPanel();
   const isVisible = useTabVisible();
   const [data, setData] = useState<Overview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [review, setReview] = useState<Review | null>(null);
+  const [view, setView] = useState<View>("now");
+  const [openJob, setOpenJob] = useState("");
+  const [inventory, setInventory] = useState<Inventory | null>(null);
+  const [inventoryError, setInventoryError] = useState("");
+  const [skillQuery, setSkillQuery] = useState("");
+  const [machines, setMachines] = useState<Machine[] | null>(null);
+  const [machinesError, setMachinesError] = useState("");
+  const [changes, setChanges] = useState<{ root: string; lines: string[] } | null>(null);
+  const [fixPlans, setFixPlans] = useState<Record<string, string>>({});
+  const [machinesLoading, setMachinesLoading] = useState(false);
   const latest = useRef(0);
 
   // Only the newest load lands, so a slow one never overwrites a later one.
@@ -527,11 +691,15 @@ export function TackroomTab() {
       const id = ++latest.current;
       setIsLoading(true);
       try {
-        const next = await rpc.call("overview", { refresh });
-        if (id === latest.current) {
-          setData(next);
-          setError("");
-        }
+        // The server answers at once with what it has; when that is only
+        // the last answer, a second call waits for the new one.
+        const first = await rpc.call("overview", { refresh, wait: false });
+        if (id !== latest.current) return;
+        setData(first);
+        setError("");
+        if (!first.updating) return;
+        const next = await rpc.call("overview", { refresh: false, wait: true });
+        if (id === latest.current) setData(next);
       } catch (cause) {
         if (id === latest.current) setError(message(cause));
       } finally {
@@ -541,11 +709,62 @@ export function TackroomTab() {
     [rpc],
   );
 
+  const loadInventory = useCallback(async () => {
+    try {
+      setInventory(await rpc.call("inventory"));
+      setInventoryError("");
+    } catch (cause) {
+      setInventoryError(message(cause));
+    }
+  }, [rpc]);
+
+  const loadMachines = useCallback(async () => {
+    setMachinesLoading(true);
+    try {
+      setMachines(await rpc.call("hosts"));
+      setMachinesError("");
+      setFixPlans({});
+    } catch (cause) {
+      setMachinesError(message(cause));
+    } finally {
+      setMachinesLoading(false);
+    }
+  }, [rpc]);
+
   // bb keeps a hidden tab mounted; it loads only while it shows. The server
   // answers from its last load when that is under a minute old.
   useEffect(() => {
     if (isVisible) void load(false);
   }, [isVisible, load]);
+
+  // Config and Machines read more than the dash does, so only when opened.
+  useEffect(() => {
+    if (!isVisible) return;
+    if (view === "config" && inventory === null) void loadInventory();
+    if (view === "machines" && machines === null && !machinesLoading) void loadMachines();
+  }, [isVisible, view, inventory, machines, machinesLoading, loadInventory, loadMachines]);
+
+  // A prompt about the problem, at the end of this thread's draft. On a
+  // phone the panel covers the composer, so it closes.
+  const ask = (text: string) => {
+    if (composer === null) {
+      toast.error("This tab has no composer to write to.");
+      return;
+    }
+    composer.insert(text, { at: "end", block: true });
+    if (isPhone()) panel.close();
+    composer.focus();
+    toast.success("Added to your message. Edit it and send.");
+  };
+
+  const openLog = (job: Job) => {
+    if (!data?.hostId || job.host !== "local" || !job.log) return;
+    const opened = navigate.experimental_openFilePreview({
+      target: { kind: "host", hostId: data.hostId, path: job.log },
+      location: null,
+    });
+    if (!opened) toast.error(`Could not open ${job.log}`);
+  };
 
   const showPlan = async () => {
     setBusy("plan");
@@ -571,6 +790,7 @@ export function TackroomTab() {
     if (result.ok) {
       setReview(null);
       toast.success("Synced");
+      setInventory(null);
     } else {
       setReview({ ...shown, error: result.message, isStale: true });
     }
@@ -597,12 +817,74 @@ export function TackroomTab() {
     void load(true);
   };
 
+  const toggleServer = async (name: string, enabled: boolean) => {
+    setBusy(`mcp:${name}`);
+    try {
+      const result = await rpc.call("mcp", { name, enabled });
+      if (!result.ok) {
+        toast.error(`Could not change ${name}: ${result.message}`);
+        return;
+      }
+      setInventory((current) =>
+        current && {
+          ...current,
+          mcp: current.mcp.map((server) =>
+            server.name === name ? { ...server, enabled } : server,
+          ),
+        },
+      );
+      toast.success(`${name} is ${enabled ? "on" : "off"} in the config. Review the sync to apply it.`);
+    } catch (cause) {
+      toast.error(`Could not change ${name}: ${message(cause)}`);
+      return;
+    } finally {
+      setBusy("");
+    }
+    void showPlan();
+  };
+
+  const showChanges = async () => {
+    if (changes) {
+      setChanges(null);
+      return;
+    }
+    setBusy("changes");
+    try {
+      setChanges(await rpc.call("changes"));
+    } catch (cause) {
+      toast.error(`Could not list the changes: ${message(cause)}`);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const fix = async (host: string, dryRun: boolean) => {
+    setBusy(`fix:${host}`);
+    try {
+      const result = await rpc.call("fix", { host, dryRun });
+      if (dryRun) {
+        if (result.ok) setFixPlans((plans) => ({ ...plans, [host]: result.message }));
+        else toast.error(result.message);
+      } else {
+        if (result.ok) toast.success(`Fixed ${hostName(host)}`);
+        else toast.error(`Fix on ${hostName(host)} failed: ${result.message}`);
+        setBusy("");
+        await loadMachines();
+        void load(true);
+      }
+    } catch (cause) {
+      toast.error(message(cause));
+    } finally {
+      setBusy("");
+    }
+  };
+
   if (data === null) {
     return (
       <div className="flex flex-col gap-3">
         <div
           role="status"
-          className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
+          className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
         >
           {error ? "tackroom did not answer." : "Checking tackroom…"}
         </div>
@@ -610,12 +892,7 @@ export function TackroomTab() {
           <>
             <Note tone="fail">{error}</Note>
             <div>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={isLoading}
-                onClick={() => void load(true)}
-              >
+              <Button size="sm" variant="outline" disabled={isLoading} onClick={() => void load(true)}>
                 Try again
               </Button>
             </div>
@@ -626,21 +903,120 @@ export function TackroomTab() {
   }
 
   const { dash } = data;
+  const now = Date.now();
+  const jobs = [...(data.jobs ?? [])].sort(
+    (a, b) => rank(a.health) - rank(b.health) || a.name.localeCompare(b.name),
+  );
+  const badJobs = jobs.filter((job) => job.health === "fail" || job.health === "warn");
+  const jobActions = (job: Job): Action[] => [
+    ...(job.host === "local" && job.log && data.hostId
+      ? [{ label: "Open log", icon: "FileText", onClick: () => openLog(job) }]
+      : []),
+    ...(job.health === "fail" || job.health === "warn"
+      ? [{
+          label: "Ask agent",
+          icon: "Bot",
+          onClick: () =>
+            ask(
+              `tackroom: the cron job ${job.name} (${job.id}) on ${hostName(job.host)} ${job.health === "fail" ? "is failing" : "failed its last run"}${job.result ? ` (${job.result})` : ""}.${job.log ? ` Its log is ${job.log}.` : ""} Read the log, find the cause and propose a fix.`,
+            ),
+        }]
+      : []),
+  ];
+
+  const problems: Problem[] = [];
+  for (const name of dash?.harnesses.broken ?? [])
+    problems.push({
+      key: `broken:${name}`,
+      health: "fail",
+      title: `${name}: conflict or unreadable config`,
+      detail: "Sync cannot write this harness until it is fixed.",
+      actions: [
+        {
+          label: "Ask agent",
+          icon: "Bot",
+          onClick: () =>
+            ask(`tackroom: the ${name} harness has a conflict or an unreadable config. Run \`tackroom status --verbose --agents ${name}\`, find the cause and fix it.`),
+        },
+      ],
+    });
+  if (dash && dash.harnesses.needs_sync.length > 0)
+    problems.push({
+      key: "needs-sync",
+      health: "warn",
+      title: `${plural(dash.harnesses.needs_sync.length, "harness", "harnesses")} need a sync`,
+      detail: dash.harnesses.needs_sync.join(", "),
+      actions: [{ label: "Review sync", icon: "ArrowReloadHorizontal", primary: true, busyKey: "plan", onClick: () => void showPlan() }],
+    });
+  for (const machine of dash?.machines ?? []) {
+    if (machine.health === "ok") continue;
+    const dirty = machine.host === "local" && /uncommitted/.test(machine.summary);
+    problems.push({
+      key: `machine:${machine.host}`,
+      health: machine.health,
+      title: hostName(machine.host),
+      detail: machine.summary,
+      actions: dirty
+        ? [
+            { label: "Show changes", icon: "FileText", onClick: () => { setView("machines"); void showChanges(); } },
+            {
+              label: "Ask agent to commit",
+              icon: "Bot",
+              onClick: () =>
+                ask("tackroom: my config root has uncommitted changes. Show `git status` and the diff there, group the changes, and propose commits. Do not push without asking."),
+            },
+          ]
+        : [
+            { label: "Check again", icon: "ArrowReloadHorizontal", onClick: () => { setView("machines"); void loadMachines(); } },
+            {
+              label: "Ask agent",
+              icon: "Bot",
+              onClick: () =>
+                ask(`tackroom: the machine ${machine.host} ${machine.summary.toLowerCase().startsWith("unreachable") ? "is" : "reports"}: ${machine.summary}. Help me find out why and fix it.`),
+            },
+          ],
+    });
+  }
+  for (const job of badJobs)
+    problems.push({
+      key: `job:${jobKey(job)}`,
+      health: job.health,
+      title: `${job.name}: ${(HEALTH[job.health] ?? job.health).toLowerCase()}`,
+      detail: [hostName(job.host), ago(job.lastRun, now), job.result].filter(Boolean).join(" · "),
+      actions: [
+        ...(job.verbs.includes("run")
+          ? [{ label: "Run now", icon: "Play", primary: true, busyKey: `run:${jobKey(job)}`, onClick: () => void act(job, "run") }]
+          : []),
+        ...jobActions(job),
+      ],
+    });
+
+  const worst = (healths: string[]) =>
+    healths.includes("fail") ? "fail" : healths.includes("warn") ? "warn" : "";
+  const alerts: Partial<Record<View, string>> = {
+    now: worst(problems.map((p) => p.health)),
+    crons: worst(badJobs.map((job) => job.health)),
+    machines: worst((dash?.machines ?? []).map((m) => m.health)),
+  };
+  const query = skillQuery.trim().toLowerCase();
+  const skills = (inventory?.skills ?? []).filter(
+    (skill) => !query || skill.name.toLowerCase().includes(query) || skill.description.toLowerCase().includes(query),
+  );
 
   return (
-    <div className="flex flex-col gap-4 max-md:gap-3">
-      <div className={cn("flex flex-col gap-4 max-md:gap-3", PHONE_CARD)}>
-        <Header
-          dash={dash}
-          error={[error && `Last refresh failed: ${error}`, data.dashError]
-            .filter(Boolean)
-            .join(" ")}
-          loadedAt={data.loadedAt}
-          isLoading={isLoading}
-          onRefresh={() => void load(true)}
-        />
-        {dash ? <Counts counts={dash.counts} /> : null}
-      </div>
+    <div className="flex flex-col gap-3">
+      <StatusCard
+        dash={dash}
+        error={[error && `Last refresh failed: ${error}`, data.dashError].filter(Boolean).join(" ")}
+        loadedAt={data.loadedAt}
+        isLoading={isLoading || data.updating}
+        onRefresh={() => {
+          void load(true);
+          if (view === "machines") void loadMachines();
+          if (view === "config") void loadInventory();
+        }}
+      />
+      <ViewTabs view={view} onView={setView} alerts={alerts} />
       {review ? (
         <ReviewCard
           review={review}
@@ -649,28 +1025,249 @@ export function TackroomTab() {
           onSync={() => void sync(review)}
         />
       ) : null}
-      {dash ? (
-        <div className={PHONE_CARD}>
-          <Harnesses
-            harnesses={dash.harnesses}
-            busy={busy}
-            onSync={() => void showPlan()}
-          />
-        </div>
+
+      {view === "now" ? (
+        <>
+          <Section title="Needs you" count={problems.length}>
+            {problems.length === 0 ? (
+              <div className="flex items-center gap-2">
+                <Status health="ok" />
+                <p className="text-sm text-foreground">Nothing needs you right now.</p>
+              </div>
+            ) : (
+              problems.map((problem) => (
+                <ProblemRow key={problem.key} problem={problem} busy={busy} />
+              ))
+            )}
+          </Section>
+          {dash ? (
+            <Section
+              title="Harnesses"
+              count={dash.harnesses.synced + dash.harnesses.needs_sync.length + dash.harnesses.broken.length}
+              trailing={
+                <Button
+                  size="sm"
+                  variant={dash.harnesses.needs_sync.length > 0 ? "default" : "outline"}
+                  disabled={busy !== ""}
+                  onClick={() => void showPlan()}
+                >
+                  <Icon name="ArrowReloadHorizontal" />
+                  {busy === "plan" ? "Loading…" : "Sync"}
+                </Button>
+              }
+            >
+              <div className="flex items-center gap-2">
+                <Status health={dash.harnesses.needs_sync.length + dash.harnesses.broken.length > 0 ? "warn" : "ok"} />
+                <p className="text-sm text-foreground">
+                  {dash.harnesses.synced === 0 && dash.harnesses.needs_sync.length + dash.harnesses.broken.length === 0
+                    ? "No harnesses found"
+                    : `${dash.harnesses.synced} in sync`}
+                  {dash.harnesses.needs_sync.length > 0 ? `, ${dash.harnesses.needs_sync.length} waiting` : ""}
+                  {dash.harnesses.broken.length > 0 ? `, ${dash.harnesses.broken.length} broken` : ""}
+                </p>
+              </div>
+              <Note>Sync shows the plan first; nothing changes until you apply it.</Note>
+            </Section>
+          ) : null}
+          {dash ? (
+            <div className="grid grid-cols-3 gap-2">
+              <Tile value={dash.counts.skills} label="skills" onClick={() => setView("config")} />
+              <Tile value={dash.counts.mcp} label="MCP" onClick={() => setView("config")} />
+              <Tile value={dash.counts.hooks} label="hooks" onClick={() => setView("config")} />
+              <Tile value={dash.counts.roles} label="roles" onClick={() => setView("config")} />
+              <Tile value={dash.counts.crons} label="crons" onClick={() => setView("crons")} />
+              <Tile value={dash.machines.length} label="machines" onClick={() => setView("machines")} />
+            </div>
+          ) : null}
+        </>
       ) : null}
-      {dash && dash.machines.length > 0 ? (
-        <div className={PHONE_CARD}>
-          <Machines machines={dash.machines} />
-        </div>
+
+      {view === "crons" ? (
+        <Section
+          title="Crons"
+          count={jobs.length}
+          trailing={
+            badJobs.length > 0 ? (
+              <span className={cn("text-xs", TEXT_TONE[worst(badJobs.map((j) => j.health))])}>
+                {plural(badJobs.length, "needs", "need")} you
+              </span>
+            ) : undefined
+          }
+        >
+          {data.cronError ? <Note tone="fail">{data.cronError}</Note> : null}
+          {data.jobs !== null && jobs.length === 0 ? <Note>No crons found.</Note> : null}
+          <div className="flex flex-col">
+            {jobs.map((job) => (
+              <JobRow
+                key={jobKey(job)}
+                job={job}
+                open={openJob === jobKey(job)}
+                busy={busy}
+                now={now}
+                onToggle={() => setOpenJob(openJob === jobKey(job) ? "" : jobKey(job))}
+                onAct={(j, verb) => void act(j, verb)}
+                extra={jobActions(job)}
+              />
+            ))}
+          </div>
+        </Section>
       ) : null}
-      <div className={PHONE_CARD}>
-        <Crons
-          jobs={data.jobs}
-          error={data.cronError}
-          busy={busy}
-          onAct={(job, verb) => void act(job, verb)}
-        />
-      </div>
+
+      {view === "config" ? (
+        inventory === null ? (
+          <div className={CARD}>
+            {inventoryError ? (
+              <>
+                <Note tone="fail">{inventoryError}</Note>
+                <div>
+                  <Button size="sm" variant="outline" onClick={() => void loadInventory()}>
+                    Try again
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <Note>Reading the config…</Note>
+            )}
+          </div>
+        ) : (
+          <>
+            <Section title="MCP servers" count={inventory.mcp.length}>
+              {inventory.mcp.map((server) => (
+                <div key={server.name} className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <p className="text-sm text-foreground">{server.name}</p>
+                    <Note>{server.targets.length > 0 ? server.targets.join(", ") : "every harness"}</Note>
+                  </div>
+                  <Switch
+                    checked={server.enabled}
+                    label={`${server.name} on`}
+                    disabled={busy !== ""}
+                    onChange={(next) => void toggleServer(server.name, next)}
+                  />
+                </div>
+              ))}
+              <Note>A change goes into the config, then the sync plan opens.</Note>
+            </Section>
+            <Section title="Skills" count={inventory.skills.length}>
+              <input
+                type="search"
+                value={skillQuery}
+                onChange={(event) => setSkillQuery(event.target.value)}
+                placeholder="Filter skills"
+                aria-label="Filter skills"
+                className={cn(
+                  "h-8 w-full rounded-lg border border-border bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                  TOUCH,
+                )}
+              />
+              <div className="flex max-h-96 flex-col overflow-auto">
+                {skills.map((skill) => (
+                  <details key={skill.name} className="group border-t border-border first:border-t-0">
+                    <summary
+                      className={cn(
+                        "flex cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden",
+                        TOUCH,
+                      )}
+                    >
+                      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{skill.name}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {skill.origin === "local" ? "local" : skill.origin.split("@")[0]}
+                      </span>
+                    </summary>
+                    <p className="pb-2 text-xs text-muted-foreground">{skill.description}</p>
+                  </details>
+                ))}
+                {skills.length === 0 ? <Note>No skill matches.</Note> : null}
+              </div>
+            </Section>
+            {inventory.sources.length > 0 ? (
+              <Section title="Pinned sources" count={inventory.sources.length}>
+                {inventory.sources.map((source) => (
+                  <div key={source.name} className="flex items-center gap-2">
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <p className="text-sm text-foreground">{source.name}</p>
+                      <Note>
+                        {source.commit}
+                        {source.skills.length > 0 ? ` · ${source.skills.join(", ")}` : ""}
+                      </Note>
+                    </div>
+                    {source.url ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 shrink-0 text-muted-foreground"
+                        aria-label={`Open ${source.name}`}
+                        onClick={() => navigate.openUrl(source.url)}
+                      >
+                        <Icon name="ExternalLink" />
+                      </Button>
+                    ) : null}
+                  </div>
+                ))}
+              </Section>
+            ) : null}
+            <Section title="Hooks" count={inventory.hooks.length}>
+              {inventory.hooks.map((hook) => (
+                <div key={hook.name} className="flex items-center gap-2">
+                  <Status health={hook.enabled ? "ok" : "idle"} />
+                  <p className="min-w-0 flex-1 truncate text-sm text-foreground">{hook.name}</p>
+                  <span className="shrink-0 text-xs text-muted-foreground">{hook.event}</span>
+                </div>
+              ))}
+            </Section>
+            <Section title="Roles" count={inventory.roles.length}>
+              <p className="text-sm text-foreground">{inventory.roles.join(", ") || "None"}</p>
+            </Section>
+          </>
+        )
+      ) : null}
+
+      {view === "machines" ? (
+        <>
+          {machinesError ? <Note tone="fail">{machinesError}</Note> : null}
+          {machines === null ? (
+            <Note>Checking every machine over SSH; an unreachable one takes about 10 s…</Note>
+          ) : null}
+          {(
+            // Until the scan answers, the dash's own line per machine.
+            machines ??
+            (dash?.machines ?? []).map((m) => ({
+              ...m,
+              reachable: true,
+              version: "",
+              commit: "",
+              relation: "",
+              dirty: 0,
+              outOfSync: [],
+              configRoot: "",
+              canFix: false,
+            }))
+          ).map((machine) => (
+              <MachineCard
+                key={machine.host}
+                machine={machine}
+                busy={busy}
+                changes={machine.host === "local" ? changes : null}
+                fixPlan={fixPlans[machine.host] ?? ""}
+                onChanges={() => void showChanges()}
+                onFix={(dryRun) => void fix(machine.host, dryRun)}
+                onAsk={() =>
+                  ask(
+                    machine.host === "local" && machine.dirty > 0
+                      ? "tackroom: my config root has uncommitted changes. Show `git status` and the diff there, group the changes, and propose commits. Do not push without asking."
+                      : `tackroom: the machine ${machine.host} reports: ${machine.summary}. Help me find out why and fix it.`,
+                  )
+                }
+              />
+          ))}
+          <div>
+            <Button size="sm" variant="outline" disabled={machinesLoading} onClick={() => void loadMachines()}>
+              <Icon name="ArrowReloadHorizontal" />
+              {machinesLoading ? "Checking…" : "Check machines again"}
+            </Button>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

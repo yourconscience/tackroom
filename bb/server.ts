@@ -5,6 +5,12 @@
 //   plan       `sync --dry-run --json`, which writes and fetches nothing
 //   sync       `sync --plan-digest=...`, so only the plan shown applies
 //   cron       `cron run|pause|resume --host --source ID`
+//   inventory  `config inventory` (skills, roles, MCP servers, hooks) and
+//              `skill sources --json` (pinned external sources)
+//   mcp        `config set mcp_servers/NAME/enabled BOOL`; a sync applies it
+//   hosts      `hosts --json` (every machine, with whether a fix can run)
+//   fix        `hosts fix HOST [--dry-run]`, only where the last scan said so
+//   changes    `git status --short` in this machine's config root
 // tackroom itself runs on the bb host through host.ts, never in the browser.
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
@@ -69,11 +75,16 @@ const jobSchema = z.object({
 });
 
 const overviewSchema = z.object({
+  // The bb host tackroom runs on, so the tab can open a job's log there.
+  hostId: z.string().nullable(),
   dash: dashSchema.nullable(),
   dashError: z.string(),
   jobs: z.array(jobSchema).nullable(),
   cronError: z.string(),
   loadedAt: z.string(),
+  // This is the last answer while a newer one loads: a probe of an
+  // unreachable machine waits out ssh's 10 s connect timeout.
+  updating: z.boolean(),
 });
 
 const planSchema = z.object({
@@ -85,6 +96,47 @@ const planSchema = z.object({
 
 const resultSchema = z.object({ ok: z.boolean(), message: z.string() });
 
+// `config inventory` and `skill sources --json`, as far as the tab shows them.
+const inventorySchema = z.object({
+  skills: z.array(
+    z.object({
+      name: z.string(),
+      origin: z.string(),
+      description: z.string(),
+    }),
+  ),
+  roles: z.array(z.string()),
+  mcp: z.array(
+    z.object({ name: z.string(), enabled: z.boolean(), targets: z.array(z.string()) }),
+  ),
+  hooks: z.array(
+    z.object({ name: z.string(), enabled: z.boolean(), event: z.string() }),
+  ),
+  sources: z.array(
+    z.object({
+      name: z.string(),
+      url: z.string(),
+      commit: z.string(),
+      skills: z.array(z.string()),
+    }),
+  ),
+});
+
+// One machine of `hosts --json`.
+const machineSchema = z.object({
+  host: z.string(),
+  health: z.string(),
+  summary: z.string(),
+  reachable: z.boolean(),
+  version: z.string(),
+  commit: z.string(),
+  relation: z.string(),
+  dirty: z.number(),
+  outOfSync: z.array(z.string()),
+  configRoot: z.string(),
+  canFix: z.boolean(),
+});
+
 // A value that goes on tackroom's command line after its flags: never one
 // that reads as a flag.
 const operand = z
@@ -95,7 +147,9 @@ const operand = z
 
 export const rpcContract = defineRpcContract({
   overview: {
-    input: z.object({ refresh: z.boolean() }).strict(),
+    // wait: answer only once a load that is running, or one this call
+    // starts, has finished.
+    input: z.object({ refresh: z.boolean(), wait: z.boolean() }).strict(),
     output: overviewSchema,
   },
   plan: { input: z.null(), output: planSchema },
@@ -109,9 +163,25 @@ export const rpcContract = defineRpcContract({
       .strict(),
     output: resultSchema,
   },
+  inventory: { input: z.null(), output: inventorySchema },
+  mcp: {
+    input: z.object({ name: operand, enabled: z.boolean() }).strict(),
+    output: resultSchema,
+  },
+  hosts: { input: z.null(), output: z.array(machineSchema) },
+  fix: {
+    input: z.object({ host: operand, dryRun: z.boolean() }).strict(),
+    output: resultSchema,
+  },
+  changes: {
+    input: z.null(),
+    output: z.object({ root: z.string(), lines: z.array(z.string()) }),
+  },
 });
 
 export type Overview = z.infer<typeof overviewSchema>;
+export type Inventory = z.infer<typeof inventorySchema>;
+export type Machine = z.infer<typeof machineSchema>;
 export type Dash = z.infer<typeof dashSchema>;
 export type Job = z.infer<typeof jobSchema>;
 export type Plan = z.infer<typeof planSchema>;
@@ -179,25 +249,34 @@ export default async function plugin(bb: BbPluginApi) {
 
   // args is [command, verb or flag, ...]; --config goes right after those
   // two, because the cron verbs take their flags before the job id.
-  async function tackroom(args: string[], timeoutMs: number): Promise<Ran> {
-    const { tackroom: bin, config } = await settings.get();
+  async function run(bin: string, args: string[], timeoutMs: number): Promise<Ran> {
     const { primaryHostId } = await bb.sdk.system.config();
     if (primaryHostId === null)
       throw new Error("bb has no machine of its own to run tackroom on");
 
     return host.call(
       "run",
-      {
-        bin: bin || "tackroom",
-        args: [
-          ...args.slice(0, 2),
-          ...(config ? ["--config", config] : []),
-          ...args.slice(2),
-        ],
-        timeoutMs,
-      },
+      { bin, args, timeoutMs },
       { hostId: primaryHostId, timeoutMs: timeoutMs + 10_000 },
     );
+  }
+
+  async function tackroom(args: string[], timeoutMs: number): Promise<Ran> {
+    const { tackroom: bin, config } = await settings.get();
+
+    return run(
+      bin || "tackroom",
+      [...args.slice(0, 2), ...(config ? ["--config", config] : []), ...args.slice(2)],
+      timeoutMs,
+    );
+  }
+
+  // tackroom's JSON answer, or its own message as the error.
+  async function json(args: string[], timeoutMs: number): Promise<unknown> {
+    const ran = await tackroom(args, timeoutMs);
+    if (ran.exitCode !== 0) throw new Error(lastLine(ran));
+
+    return JSON.parse(ran.stdout);
   }
 
   // `dash --json` exits 0 whenever it could print the document.
@@ -239,30 +318,40 @@ export default async function plugin(bb: BbPluginApi) {
     ]);
 
     return {
+      hostId: (await bb.sdk.system.config()).primaryHostId,
       dash: dash.status === "fulfilled" ? dash.value : null,
       dashError: dash.status === "rejected" ? message(dash.reason) : "",
       jobs: jobs.status === "fulfilled" ? jobs.value : null,
       cronError: jobs.status === "rejected" ? message(jobs.reason) : "",
       loadedAt: new Date().toISOString(),
+      updating: false,
     };
   }
 
-  // One load at a time serves every tab that asks while it runs, and for a
-  // minute after it finishes; Refresh skips that minute. A sync, an action
-  // or a settings change starts a new generation, and nothing loaded before
-  // it is kept.
+  // One load at a time serves every tab that asks while it runs. The last
+  // answer is kept, on disk too, and shown at once: as it is for a minute,
+  // after that marked as updating while a new load runs. Refresh skips the
+  // minute. A sync, an action or a settings change starts a new generation:
+  // what loaded before it is shown only as updating, never as current.
+  const KEY = "overview";
   let generation = 0;
-  let cached: { at: number; value: Overview } | null = null;
+  let cached: { at: number; generation: number; value: Overview } | null = null;
   let running: Promise<Overview> | null = null;
 
-  function overview(refresh: boolean): Promise<Overview> {
-    if (!refresh && cached && Date.now() - cached.at <= FRESH_MS)
-      return Promise.resolve(cached.value);
+  const saved = overviewSchema.safeParse(
+    await bb.storage.kv.get(KEY).catch(() => undefined),
+  );
+  if (saved.success) cached = { at: 0, generation: -1, value: saved.data };
+
+  function start(): Promise<Overview> {
     if (running) return running;
     const started = generation;
     const promise = load(started)
       .then((value) => {
-        if (generation === started) cached = { at: Date.now(), value };
+        if (generation === started) {
+          cached = { at: Date.now(), generation: started, value };
+          bb.storage.kv.set(KEY, value).catch(() => {});
+        }
 
         return value;
       })
@@ -274,16 +363,137 @@ export default async function plugin(bb: BbPluginApi) {
     return promise;
   }
 
+  async function overview(refresh: boolean, wait: boolean): Promise<Overview> {
+    if (
+      !refresh &&
+      cached?.generation === generation &&
+      Date.now() - cached.at <= FRESH_MS
+    )
+      return cached.value;
+    const loading = start();
+    if (wait || cached === null) return loading;
+    loading.catch(() => {});
+
+    return { ...cached.value, updating: true };
+  }
+
   function invalidate() {
     generation += 1;
-    cached = null;
     running = null;
   }
 
   settings.onChange(invalidate);
+  // Warm the answer when bb starts, so the first tab opened has it.
+  start().catch(() => {});
+
+  // As with jobs, a change goes only to what the tab was last shown: an MCP
+  // server from the last inventory, a machine whose last scan offered a fix.
+  let servers: string[] = [];
+  let machines: Machine[] = [];
+
+  async function readInventory(): Promise<Inventory> {
+    const [inventory, sources] = await Promise.all([
+      json(["config", "inventory"], 120_000),
+      json(["skill", "sources", "--json"], 120_000),
+    ]);
+    const named = z.object({ name: z.string() });
+    const inv = z
+      .object({
+        skills: z
+          .array(named.extend({ origin: z.string().nullish(), description: z.string().nullish() }))
+          .nullish(),
+        roles: z.array(named).nullish(),
+        mcp: z
+          .array(named.extend({ enabled: z.boolean(), targets: z.array(z.string()).nullish() }))
+          .nullish(),
+        hooks: z
+          .array(named.extend({ enabled: z.boolean(), event: z.string().nullish() }))
+          .nullish(),
+      })
+      .parse(inventory);
+    const src = z
+      .object({
+        configured: z
+          .array(
+            named.extend({
+              url: z.string().nullish(),
+              commit: z.string().nullish(),
+              skills: z.array(z.string()).nullish(),
+            }),
+          )
+          .nullish(),
+      })
+      .parse(sources);
+    const mcp = (inv.mcp ?? []).map((server) => ({
+      name: server.name,
+      enabled: server.enabled,
+      targets: server.targets ?? [],
+    }));
+    servers = mcp.map((server) => server.name);
+
+    return {
+      skills: (inv.skills ?? []).map((skill) => ({
+        name: skill.name,
+        origin: skill.origin ?? "",
+        description: skill.description ?? "",
+      })),
+      roles: (inv.roles ?? []).map((role) => role.name),
+      mcp,
+      hooks: (inv.hooks ?? []).map((hook) => ({
+        name: hook.name,
+        enabled: hook.enabled,
+        event: hook.event ?? "",
+      })),
+      sources: (src.configured ?? []).map((source) => ({
+        name: source.name,
+        url: source.url ?? "",
+        commit: (source.commit ?? "").slice(0, 7),
+        skills: source.skills ?? [],
+      })),
+    };
+  }
+
+  async function readHosts(only: string[]): Promise<Machine[]> {
+    const answer = z
+      .object({
+        hosts: z
+          .array(
+            z.object({
+              host: z.string(),
+              health: z.string(),
+              summary: z.string(),
+              reachable: z.boolean(),
+              version: z.string().nullish(),
+              commit: z.string().nullish(),
+              relation: z.string().nullish(),
+              dirty: z.number().nullish(),
+              out_of_sync: z.array(z.string()).nullish(),
+              config_root: z.string().nullish(),
+              fix_runnable: z.boolean().nullish(),
+            }),
+          )
+          .nullish(),
+      })
+      // Flags go before the host names: Go stops reading flags at the first.
+      .parse(await json(["hosts", "--json", ...only], 240_000));
+
+    return (answer.hosts ?? []).map((m) => ({
+      host: m.host,
+      health: m.health,
+      summary: m.summary,
+      reachable: m.reachable,
+      version: m.version ?? "",
+      commit: (m.commit ?? "").slice(0, 7),
+      relation: m.relation ?? "",
+      dirty: m.dirty ?? 0,
+      outOfSync: m.out_of_sync ?? [],
+      configRoot: m.config_root ?? "",
+      canFix: m.fix_runnable === true,
+    }));
+  }
 
   bb.rpc.register(rpcContract, {
-    overview: ({ refresh }) => overview(refresh),
+    overview: ({ refresh, wait }) => overview(refresh, wait),
 
     plan: async () => {
       const ran = await tackroom(["sync", "--dry-run", "--json"], 120_000);
@@ -353,6 +563,62 @@ export default async function plugin(bb: BbPluginApi) {
       } finally {
         invalidate();
       }
+    },
+
+    inventory: () => readInventory(),
+
+    // Only the config changes here; the tab then shows the sync plan, and
+    // nothing reaches an agent until that plan is applied.
+    mcp: async ({ name, enabled }) => {
+      if (!servers.includes(name))
+        return { ok: false, message: `${name} is not in the last inventory. Refresh and try again.` };
+      const ran = await tackroom(
+        ["config", "set", `mcp_servers/${name}/enabled`, String(enabled)],
+        60_000,
+      );
+      invalidate();
+
+      return ran.exitCode === 0
+        ? { ok: true, message: "" }
+        : { ok: false, message: lastLine(ran) };
+    },
+
+    hosts: async () => {
+      machines = await readHosts([]);
+
+      return machines;
+    },
+
+    // `hosts fix` sets up, pulls or syncs on that machine; it never commits
+    // or pushes. The dry run prints what it would run.
+    fix: async ({ host: name, dryRun }) => {
+      if (!machines.find((m) => m.host === name)?.canFix)
+        return { ok: false, message: `The last scan had no fix for ${name}. Check again first.` };
+      const ran = await tackroom(
+        ["hosts", "fix", ...(dryRun ? ["--dry-run"] : []), name],
+        300_000,
+      );
+      if (!dryRun) invalidate();
+      const text = (ran.stdout.trim() || ran.stderr.trim()).slice(0, 2000);
+
+      return { ok: ran.exitCode === 0, message: text || `exit ${ran.exitCode}` };
+    },
+
+    // What is uncommitted in this machine's config root, as git lists it.
+    changes: async () => {
+      const [local] = await readHosts(["local"]);
+      if (!local?.configRoot) throw new Error("tackroom did not name a config root");
+      const ran = await run(
+        "git",
+        ["-C", local.configRoot, "status", "--short", "--untracked-files=all"],
+        30_000,
+      );
+      if (ran.exitCode !== 0) throw new Error(lastLine(ran));
+
+      return {
+        root: local.configRoot,
+        lines: ran.stdout.split("\n").filter(Boolean).slice(0, 200),
+      };
     },
   });
 }
