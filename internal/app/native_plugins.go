@@ -332,7 +332,7 @@ func planAgyPlugins(cfg config, home string) (nativePluginPlan, error) {
 		case installed && !owned:
 			// The user's own install: leave it, and write nothing for plugins.
 			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("plugin %q in %s was not installed by tackroom; remove it with `agy plugin uninstall %s`, or add agy to exclude_agents of %s", p.Name, agyPluginDir(home, p.Name), p.Name, p.Source))
-		case owned && enabled != nil && !*enabled:
+		case enabled != nil && !*enabled:
 			plan.Disabled = append(plan.Disabled, p.Name+" (disabled in config.json)")
 		case installed && commit == externalSkillCommitFull(filepath.Join(externalCacheDir(home), p.Source)):
 			plan.Managed = append(plan.Managed, p.Name)
