@@ -99,7 +99,7 @@ tackroom status      # plugins (1)   acme@tackroom
 
 ## Install a plugin from GitHub
 
-A plugin that ships for several harnesses from its own GitHub repo carries more than skills, such as subagents and commands, and only a native install brings those. Add it as an external source with `plugin: true`, and `sync` installs it as a plugin in Claude Code and Antigravity through their own CLIs. [egm](https://github.com/google/elephant-goldfish-model), the Elephant-Goldfish Model, is one; it brings 9 skills and 10 review subagents:
+A plugin that ships for several harnesses from its own GitHub repo carries more than skills, such as subagents and commands, and only a native install brings those. Add it as an external source with `plugin: true`, and `sync` installs it as a plugin in Claude Code and Antigravity through their own CLIs ([Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference), [plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces)). Such a source needs no `skills/` folder. [egm](https://github.com/google/elephant-goldfish-model), the Elephant-Goldfish Model, is one; it brings 9 skills and 10 review subagents:
 
 ```yaml
 external_skills:
@@ -116,14 +116,14 @@ The source is cloned into `~/.agents/external/<name>`, pinned in `tackroom.lock`
 
 Those two harnesses get the source's skills from the plugin, so `sync` links none of them there. Every other harness, Codex included, gets the skills as links, as without `plugin: true`. `exclude_agents` keeps both the plugin and the skills away from a harness, and `mcp: true` still registers the stdio servers of an agent-plugins-spec `mcp.json` as described above.
 
-The audit names the source `plugin:<name>`. Besides the skills it scans what a native plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `rules/`, `bin/` and `.mcp.json`.
+The audit names the source `plugin:<name>`. Besides the skills it scans what a native plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `rules/`, `output-styles/`, `bin/`, `.mcp.json` and `.lsp.json`. A source pinned before it got `plugin: true` is scanned again, and an unaccepted critical finding keeps the plugin from installing; its skills stay linked.
 
 ```bash
 tackroom status      # claude: plugins (1) egm@tackroom-external   agy: plugins (1) egm
 ```
 
 - **Turn one off.** Run `claude plugin disable egm@tackroom-external` or `agy plugin disable egm`. `sync` leaves it alone and `status` lists it as `plugins off`; that harness then has none of the source's skills. To stop installing it, add the harness to `exclude_agents`, or remove `plugin: true`.
-- **Remove one.** Deleting the source, removing `plugin: true` or excluding the harness makes the next `sync` run `claude plugin uninstall`, plus `claude plugin marketplace remove tackroom-external` with the last plugin, or `agy plugin uninstall`. Only plugins ending in `@tackroom-external`, and Antigravity plugins in tackroom's record, are touched.
+- **Remove one.** Deleting the source, removing `plugin: true` or excluding the harness makes the next `sync` run `claude plugin uninstall`, plus `claude plugin marketplace remove tackroom-external` with the last plugin, or `agy plugin uninstall`. Only plugins ending in `@tackroom-external`, and Antigravity plugins in tackroom's record, are touched. A Claude Code removal you decline at the prompt leaves the plugin installed and keeps its marketplace entry.
 - **Uninstalled by hand.** A plugin you uninstall comes back on the next `sync`, because the config declares it. Turn it off instead.
 - **Already installed.** An Antigravity plugin of the same name that tackroom did not install is a conflict, and `sync` leaves Antigravity alone until you run `agy plugin uninstall <plugin>` or exclude `agy`. A `tackroom-external` marketplace from another source is a conflict in Claude Code.
 - **Same plugin name in two sources.** Neither is installed into that harness, with a warning.

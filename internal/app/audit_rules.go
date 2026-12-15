@@ -621,14 +621,19 @@ func externalSourceItem(src externalSkillSource, home string) auditItem {
 	}
 	if src.Plugin {
 		// Claude Code and Antigravity load more of a native plugin: subagents,
-		// commands, hooks, rules, bin/ tools and Claude Code's MCP file.
-		for _, rel := range []string{".claude-plugin", "agents", "commands", "hooks", "rules", "bin"} {
+		// commands, hooks, rules, output styles, bin/ tools, and Claude Code's
+		// MCP and LSP files.
+		for _, rel := range []string{".claude-plugin", "agents", "commands", "hooks", "rules", "output-styles", "bin"} {
 			if dir := filepath.Join(cachePath, rel); hasDir(dir) {
 				item.Findings = append(item.Findings, scanTree(dir, cachePath)...)
 			}
 		}
-		for _, rel := range []string{".mcp.json", ".claude-plugin/plugin.json"} {
-			if data, err := os.ReadFile(filepath.Join(cachePath, filepath.FromSlash(rel))); err == nil && len(data) <= skillAuditMaxFileSize && utf8.Valid(data) {
+		for _, rel := range []string{".mcp.json", ".lsp.json", ".claude-plugin/plugin.json"} {
+			path := filepath.Join(cachePath, filepath.FromSlash(rel))
+			if info, err := os.Stat(path); err != nil || info.Size() > skillAuditMaxFileSize {
+				continue
+			}
+			if data, err := os.ReadFile(path); err == nil && utf8.Valid(data) {
 				item.Findings = append(item.Findings, scanText(rel, string(data))...)
 			}
 		}

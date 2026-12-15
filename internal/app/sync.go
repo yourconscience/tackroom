@@ -740,6 +740,12 @@ func heldSource(src externalSkillSource, lock lockFile, home string) (held exter
 		return src, false, false
 	}
 	atPin = externalSkillCommitFull(filepath.Join(externalCacheDir(home), sourceName(src))) == entry.Commit
+	if atPin && src.Plugin {
+		// What a native plugin loads may hold a finding nobody accepted.
+		if _, blocked := auditBlock(externalSourceItem(src, home), lock); blocked {
+			src.Plugin = false
+		}
+	}
 	switch {
 	case src.Materialize && !atPin:
 		src.MCP, src.Plugin = false, false
