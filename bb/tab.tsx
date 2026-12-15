@@ -49,6 +49,10 @@ const TEXT_TONE: Record<string, string> = {
   warn: "text-warning-text",
   fail: "text-destructive-text",
 };
+// On a phone the panel is a full-screen shelf; its sections become bordered
+// cards like the thread's own cards.
+const PHONE_CARD =
+  "max-md:rounded-xl max-md:border max-md:border-border max-md:px-4 max-md:py-3";
 const VERB: Record<Verb, [string, string, string]> = {
   run: ["Run now", "Started", "Play"],
   pause: ["Pause", "Paused", "Pause"],
@@ -617,17 +621,19 @@ export function TackroomTab() {
   const { dash } = data;
 
   return (
-    <div className="flex flex-col gap-4">
-      <Header
-        dash={dash}
-        error={[error && `Last refresh failed: ${error}`, data.dashError]
-          .filter(Boolean)
-          .join(" ")}
-        loadedAt={data.loadedAt}
-        isLoading={isLoading}
-        onRefresh={() => void load(true)}
-      />
-      {dash ? <Counts counts={dash.counts} /> : null}
+    <div className="flex flex-col gap-4 max-md:gap-3">
+      <div className={cn("flex flex-col gap-4 max-md:gap-3", PHONE_CARD)}>
+        <Header
+          dash={dash}
+          error={[error && `Last refresh failed: ${error}`, data.dashError]
+            .filter(Boolean)
+            .join(" ")}
+          loadedAt={data.loadedAt}
+          isLoading={isLoading}
+          onRefresh={() => void load(true)}
+        />
+        {dash ? <Counts counts={dash.counts} /> : null}
+      </div>
       {review ? (
         <ReviewCard
           review={review}
@@ -637,21 +643,27 @@ export function TackroomTab() {
         />
       ) : null}
       {dash ? (
-        <Harnesses
-          harnesses={dash.harnesses}
-          busy={busy}
-          onSync={() => void showPlan()}
-        />
+        <div className={PHONE_CARD}>
+          <Harnesses
+            harnesses={dash.harnesses}
+            busy={busy}
+            onSync={() => void showPlan()}
+          />
+        </div>
       ) : null}
       {dash && dash.machines.length > 0 ? (
-        <Machines machines={dash.machines} />
+        <div className={PHONE_CARD}>
+          <Machines machines={dash.machines} />
+        </div>
       ) : null}
-      <Crons
-        jobs={data.jobs}
-        error={data.cronError}
-        busy={busy}
-        onAct={(job, verb) => void act(job, verb)}
-      />
+      <div className={PHONE_CARD}>
+        <Crons
+          jobs={data.jobs}
+          error={data.cronError}
+          busy={busy}
+          onAct={(job, verb) => void act(job, verb)}
+        />
+      </div>
     </div>
   );
 }
