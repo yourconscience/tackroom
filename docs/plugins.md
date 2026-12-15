@@ -167,7 +167,7 @@ bb plugin install git:github.com/yourconscience/tackroom@^3.5.0 --subdirectory i
 bb plugin list       # tackroom@0.1.0  running
 ```
 
-bb keeps the range and follows tackroom's `vX.Y.Z` tags within it: `bb plugin outdated` lists a newer release and `bb plugin update tackroom` takes it ([bb's plugin guide](https://getbb.app), `bb guide plugins`). To change the plugin, install it from a checkout instead: `npm install`, then `bb plugin install .` in `integrations/bb`; bb builds the folder in place, and after a pull you run `bb plugin install .` there again. bb moves a plugin between a git source and a folder only after `bb plugin uninstall tackroom`, which also deletes the tab's settings. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` on the machine bb's server runs on, with that machine's `PATH`, never in the browser. Under the dash's headline and a refresh button it has four views:
+bb keeps the range and follows tackroom's `vX.Y.Z` tags within it: `bb plugin outdated` lists a newer release and `bb plugin update tackroom` takes it ([bb's plugin guide](https://getbb.app), `bb guide plugins`). To change the plugin, install it from a checkout instead: `npm install`, then `bb plugin install .` in `integrations/bb`; bb builds the folder in place, and after a pull you run `bb plugin install .` there again. bb moves a plugin between a git source and a folder only after `bb plugin uninstall tackroom`, which also deletes the tab's settings. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` from the `PATH` of the machine bb's server runs on, with that tackroom's own config, never in the browser. Under the dash's headline and a refresh button it has four views:
 
 - **Now.** What needs you, each with its own buttons: harnesses that need a sync (Review sync), a broken harness, a machine with uncommitted changes in the config root (Show changes, Ask agent to commit) or one that fails (Check again, Ask agent), and a cron job that fails (Run now, Open log, Ask agent). Then the harnesses with the Sync button, and tiles with the counts that open the other views.
 - **Crons.** Every job from `tackroom cron collect`, failing ones first, with its schedule and last run, and Run now, or Resume, on the row. A job opens into its details, with Run now and Pause, or Resume when it is paused, on launchd jobs, through `tackroom cron run|pause|resume`, and Open log, which shows a job's log on this machine in bb's file preview. As in the dash, an action runs only on a job that is still in the last collect; otherwise the tab says to refresh.
@@ -178,9 +178,10 @@ The Sync button shows the plan of `tackroom sync --dry-run --json` above the vie
 
 Ask agent adds a prompt about the problem to the end of the thread's message, to edit and send; on a phone the panel closes so the message box shows.
 
-The tab shows the last answer at once, from memory or, after bb restarts, from disk, and checks again behind it: a machine that does not answer over SSH holds the check for ssh's 10-second connect timeout, and the new answer replaces the old one when it comes. An answer under a minute old is not checked again; the refresh button always checks. Two settings match the Claude Code plugin's options: `tackroom`, the program to run, and `config`, the full path of a config file other than the default.
+The tab shows the last answer at once, from memory or, after bb restarts, from disk, and checks again behind it: a machine that does not answer over SSH holds the check for ssh's 10-second connect timeout, and the new answer replaces the old one when it comes. An answer under a minute old is not checked again; the refresh button always checks.
+
+The plugin's one setting is Failure alerts, off by default. With it on, the plugin checks tackroom in the background every 15 minutes, hour or 4 hours, and sends a bb notification through bb's own channels (phone, browser, desktop app) when a cron job fails, a harness has a conflict or an unreadable config, or a machine answers but fails. Each failure is reported once, and again only after a check found it gone. A machine that is only offline is not reported. Set it on the plugin's page in bb's settings, or:
 
 ```bash
-bb plugin config tackroom set tackroom /usr/local/bin/tackroom
-bb plugin config tackroom set config /path/to/tackroom.yaml
+bb plugin config tackroom set alerts 1h   # off, 15m, 1h or 4h
 ```
