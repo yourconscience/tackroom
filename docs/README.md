@@ -15,7 +15,7 @@ Guides and reference for the tackroom CLI, in reading order. Philosophy says wha
 - [Roles](roles.md): the role file format, where each harness gets it, model tiers and overrides.
 - [MCP servers](mcp.md): add, import and remove servers, remote servers, secrets and which harnesses get what.
 - [Hooks](hooks.md): declare a hook, the events each harness takes, and list or remove native registrations.
-- [Plugins](plugins.md): Claude Code plugins, agent-plugins-spec sources and the Claude Code and Pi panels.
+- [Plugins](plugins.md): Claude Code plugins, agent-plugins-spec sources and the Claude Code, Pi and bb panels.
 - [Memory](memory.md): deliver a memory file to every harness, native memory settings, and separate tools such as rem.
 - [Crons](crons.md): inventory every job on every host, run and pause launchd jobs, declare your own.
 - [Web view](view.md): the loopback dashboard, its token, remote access and what it can change.
