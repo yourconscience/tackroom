@@ -99,7 +99,7 @@ tackroom status      # plugins (1)   acme@tackroom
 
 ## Install a plugin from GitHub
 
-A plugin that ships for Claude Code from its own GitHub repo carries more than skills, such as subagents and commands, and only a native install brings those. Add it as an external source with `plugin: true`, and `sync` installs it as a Claude Code plugin through `claude plugin`. [egm](https://github.com/google/elephant-goldfish-model), the Elephant-Goldfish Model, is one; it brings 9 skills and 10 review subagents:
+A plugin that ships for Claude Code from its own GitHub repo carries more than skills, such as subagents and commands, and only a native install brings those. Add it as an external source with `plugin: true`, and `sync` installs it as a Claude Code plugin through `claude plugin` ([Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference), [plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces)). Such a source needs no `skills/` folder. [egm](https://github.com/google/elephant-goldfish-model), the Elephant-Goldfish Model, is one; it brings 9 skills and 10 review subagents:
 
 ```yaml
 external_skills:
@@ -119,14 +119,14 @@ Claude Code reads the plugin in place from the checkout, so a moved pin (`tackro
 
 Claude Code gets the source's skills from the plugin, so `sync` links none of them there. Every other harness, Codex included, gets the skills as links, as without `plugin: true`. `exclude_agents: [claude]` keeps both the plugin and the skills away from Claude Code, and `mcp: true` still registers the stdio servers of an agent-plugins-spec `mcp.json` as described above.
 
-The audit names the source `plugin:<name>`. Besides the skills it scans what a Claude Code plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `bin/` and `.mcp.json`.
+The audit names the source `plugin:<name>`. Besides the skills it scans what a Claude Code plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `output-styles/`, `bin/`, `.mcp.json` and `.lsp.json`. A source pinned before it got `plugin: true` is scanned again, and an unaccepted critical finding keeps the plugin from installing; its skills stay linked.
 
 ```bash
 tackroom status      # plugins (1)   egm@tackroom-external
 ```
 
 - **Turn one off.** Run `claude plugin disable egm@tackroom-external`. `sync` leaves it alone and `status` lists it as `plugins off`; Claude Code then has none of the source's skills. To stop installing it, add `claude` to `exclude_agents`, or remove `plugin: true`.
-- **Remove one.** Deleting the source, removing `plugin: true` or excluding `claude` makes the next `sync` run `claude plugin uninstall`, and `claude plugin marketplace remove tackroom-external` with the last plugin. The generated `marketplace.json` goes too. Only plugins ending in `@tackroom-external` are touched; plugins from other marketplaces never are.
+- **Remove one.** Deleting the source, removing `plugin: true` or excluding `claude` makes the next `sync` run `claude plugin uninstall`, and `claude plugin marketplace remove tackroom-external` with the last plugin. The generated `marketplace.json` goes too. Only plugins ending in `@tackroom-external` are touched; plugins from other marketplaces never are. A removal you decline at the prompt leaves the plugin installed and keeps its marketplace entry.
 - **Uninstalled by hand.** A plugin you uninstall comes back on the next `sync`, because the config declares it. Turn it off instead.
 - **A `tackroom-external` marketplace from another source.** Reported as a conflict, and nothing is written for plugins.
 - **Same plugin name in two sources.** Neither is installed, with a warning.

@@ -61,6 +61,19 @@ func nativePluginName(root string, manifests []string) string {
 	return ""
 }
 
+// hasNativePluginManifest reports whether the checkout has a manifest any
+// harness's CLI installs a native plugin from.
+func hasNativePluginManifest(root string) bool {
+	for _, manifests := range nativePluginManifests {
+		for _, rel := range manifests {
+			if hasFile(filepath.Join(root, filepath.FromSlash(rel))) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // nativePluginSources lists the sources agent installs as native plugins, and
 // the plugin names two sources both declare (neither is installed). A source
 // qualifies when the harness is detected, the source sets plugin: true and
@@ -155,16 +168,11 @@ func planClaudeExternalPlugins(cfg config, home string) (nativePluginPlan, error
 		for _, p := range plugins {
 			entries = append(entries, map[string]string{"name": p.Name, "source": "./" + p.Source})
 		}
-		data, err := json.MarshalIndent(map[string]interface{}{
-			"name":     claudeExternalMarketplace,
-			"owner":    map[string]string{"name": "tackroom"},
-			"metadata": map[string]string{"description": "Plugins tackroom installs from external sources"},
-			"plugins":  entries,
-		}, "", "  ")
+		data, err := claudeExternalMarketplaceJSON(entries)
 		if err != nil {
 			return plan, err
 		}
-		plan.Marketplace = append(data, '\n')
+		plan.Marketplace = data
 	}
 	path := claudeExternalMarketplacePath(home)
 	onDisk, err := os.ReadFile(path)
@@ -245,6 +253,45 @@ func planClaudeExternalPlugins(cfg config, home string) (nativePluginPlan, error
 	sort.Strings(plan.Managed)
 	sort.Strings(plan.Disabled)
 	return plan, nil
+}
+
+func claudeExternalMarketplaceJSON(entries []map[string]string) ([]byte, error) {
+	data, err := json.MarshalIndent(map[string]interface{}{
+		"name":     claudeExternalMarketplace,
+		"owner":    map[string]string{"name": "tackroom"},
+		"metadata": map[string]string{"description": "Plugins tackroom installs from external sources"},
+		"plugins":  entries,
+	}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+// withDeclinedPlugins is the plan's marketplace plus the entries on disk of
+// the plugins whose removal the caller declined, so Claude Code still finds
+// the plugins that stay installed.
+func withDeclinedPlugins(plan nativePluginPlan, path string) ([]byte, error) {
+	var wanted, onDisk struct {
+		Plugins []map[string]string `json:"plugins"`
+	}
+	if err := json.Unmarshal(plan.Marketplace, &wanted); err != nil {
+		return nil, err
+	}
+	if readJSONFile(path, &onDisk) != nil {
+		return plan.Marketplace, nil
+	}
+	declined := map[string]bool{}
+	for _, id := range plan.Remove {
+		declined[strings.TrimSuffix(id, plan.Suffix)] = true
+	}
+	for _, entry := range onDisk.Plugins {
+		if declined[entry["name"]] {
+			wanted.Plugins = append(wanted.Plugins, entry)
+		}
+	}
+	sort.Slice(wanted.Plugins, func(i, j int) bool { return wanted.Plugins[i]["name"] < wanted.Plugins[j]["name"] })
+	return claudeExternalMarketplaceJSON(wanted.Plugins)
 }
 
 func augmentNativePluginReport(report *agentReport, agent agentConfig, cfg config, home string) error {
@@ -338,8 +385,16 @@ func syncClaudeExternalPlugins(cfg config, home string, allowRemovals bool) erro
 		return fmt.Errorf("claude plugins: %s", strings.Join(plan.Conflicts, "; "))
 	}
 	path := claudeExternalMarketplacePath(home)
-	if plan.Marketplace != nil && plan.MarketplaceDrift {
-		if err := atomicConfigWrite(path, plan.Marketplace, 0o644); err != nil {
+	marketplace, drift := plan.Marketplace, plan.MarketplaceDrift
+	if !allowRemovals && len(plan.Remove) > 0 && marketplace != nil {
+		if marketplace, err = withDeclinedPlugins(plan, path); err != nil {
+			return fmt.Errorf("claude plugins: %w", err)
+		}
+		onDisk, _ := os.ReadFile(path)
+		drift = !bytes.Equal(onDisk, marketplace)
+	}
+	if marketplace != nil && drift {
+		if err := atomicConfigWrite(path, marketplace, 0o644); err != nil {
 			return fmt.Errorf("claude plugins: write %s: %w", path, err)
 		}
 	}

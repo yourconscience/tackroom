@@ -89,6 +89,13 @@ func gateExternalSources(sources []externalSkillSource, home string, lock *lockF
 			continue
 		}
 		if lockEntryFor(*lock, src) != nil {
+			// The pin was audited as the source was configured then; plugin:
+			// true loads files of that commit the skill audit never read.
+			if src.Plugin {
+				if h, ok := auditBlock(externalSourceItem(src, home), *lock); ok {
+					gated[name] = h
+				}
+			}
 			continue
 		}
 		item := externalSourceItem(src, home)
