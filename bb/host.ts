@@ -21,6 +21,15 @@ export default experimental_defineHostEntry({
               resolve({ exitCode: error.code, stdout, stderr });
             } else if (error.code === "ENOENT") {
               reject(new Error(`${bin} is not on the PATH of the bb host`));
+            } else if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+              reject(
+                new Error(
+                  `tackroom ${args.slice(0, 2).join(" ")} printed more than 4 MiB`,
+                ),
+              );
+            } else if (error.code === "ABORT_ERR") {
+              // A cancelled call, not a timeout.
+              reject(error);
             } else if (error.killed) {
               reject(
                 new Error(

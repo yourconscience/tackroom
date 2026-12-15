@@ -126,7 +126,8 @@ const FRESH_MS = 60_000;
 type Ran = { exitCode: number; stdout: string; stderr: string };
 
 const lastLine = (ran: Ran) =>
-  (ran.stderr || ran.stdout).trim().split("\n").pop() || `exit ${ran.exitCode}`;
+  (ran.stderr.trim() || ran.stdout.trim()).split("\n").pop() ||
+  `exit ${ran.exitCode}`;
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -207,14 +208,19 @@ export default async function plugin(bb: BbPluginApi) {
     return dashSchema.parse(JSON.parse(ran.stdout));
   }
 
+  // The jobs of the last collect. An action runs only on one of them, as the
+  // dash runs a job only while it is still in the last scan.
+  let scanned: Job[] = [];
+
   async function readJobs() {
     const ran = await tackroom(["cron", "collect"], 240_000);
     if (ran.exitCode !== 0) throw new Error(lastLine(ran));
     const collected = z
       .object({ jobs: z.array(collectedJobSchema).nullish() })
       .parse(JSON.parse(ran.stdout));
+    scanned = (collected.jobs ?? []).map(toJob);
 
-    return (collected.jobs ?? []).map(toJob);
+    return scanned;
   }
 
   async function load(): Promise<Overview> {
@@ -229,36 +235,43 @@ export default async function plugin(bb: BbPluginApi) {
     };
   }
 
-  // One load serves every tab that asks while it runs or while it is fresh.
-  // Refresh asks for one that starts now.
+  // One load at a time serves every tab that asks while it runs, and for a
+  // minute after it finishes; Refresh skips that minute. A sync, an action
+  // or a settings change starts a new generation, and nothing loaded before
+  // it is kept.
+  let generation = 0;
   let cached: { at: number; value: Overview } | null = null;
-  let running: { since: number; promise: Promise<Overview> } | null = null;
+  let running: Promise<Overview> | null = null;
 
-  function overview(maxAgeMs: number): Promise<Overview> {
-    const now = Date.now();
-    if (cached && now - cached.at <= maxAgeMs)
+  function overview(refresh: boolean): Promise<Overview> {
+    if (!refresh && cached && Date.now() - cached.at <= FRESH_MS)
       return Promise.resolve(cached.value);
-    if (running && now - running.since <= maxAgeMs) return running.promise;
+    if (running) return running;
+    const started = generation;
     const promise = load()
       .then((value) => {
-        if (!cached || cached.at < now) cached = { at: now, value };
+        if (generation === started) cached = { at: Date.now(), value };
 
         return value;
       })
       .finally(() => {
-        if (running?.promise === promise) running = null;
+        if (running === promise) running = null;
       });
-    running = { since: now, promise };
+    running = promise;
 
     return promise;
   }
 
-  settings.onChange(() => {
+  function invalidate() {
+    generation += 1;
     cached = null;
-  });
+    running = null;
+  }
+
+  settings.onChange(invalidate);
 
   bb.rpc.register(rpcContract, {
-    overview: ({ refresh }) => overview(refresh ? 0 : FRESH_MS),
+    overview: ({ refresh }) => overview(refresh),
 
     plan: async () => {
       const ran = await tackroom(["sync", "--dry-run", "--json"], 120_000);
@@ -295,17 +308,27 @@ export default async function plugin(bb: BbPluginApi) {
           ? { ok: true, message: "Synced" }
           : {
               ok: false,
-              message: (ran.stderr || ran.stdout || `exit ${ran.exitCode}`)
-                .trim()
-                .slice(0, 500),
+              message: (
+                ran.stderr.trim() ||
+                ran.stdout.trim() ||
+                `exit ${ran.exitCode}`
+              ).slice(0, 500),
             };
       } finally {
         // Either way: a failed apply can leave the config or the agents changed.
-        cached = null;
+        invalidate();
       }
     },
 
     cron: async ({ verb, host: jobHost, source, id }) => {
+      const job = scanned.find(
+        (j) => j.host === jobHost && j.source === source && j.id === id,
+      );
+      if (!job?.verbs.includes(verb))
+        return {
+          ok: false,
+          message: `${id} on ${jobHost} has no ${verb} in the last scan. Refresh and try again.`,
+        };
       try {
         const ran = await tackroom(
           ["cron", verb, "--host", jobHost, "--source", source, id],
@@ -316,7 +339,7 @@ export default async function plugin(bb: BbPluginApi) {
           ? { ok: true, message: "" }
           : { ok: false, message: lastLine(ran) };
       } finally {
-        cached = null;
+        invalidate();
       }
     },
   });
