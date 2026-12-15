@@ -126,24 +126,27 @@ With tackroom 2.6 or newer the pane also syncs and edits, as the [Herdr panel](t
 
 ## tackroom in bb
 
-[bb](https://getbb.app) can show tackroom as a tab in the side panel of every thread, from the bb plugin in the [`bb/`](https://github.com/yourconscience/tackroom/tree/main/bb) folder of the repository. It needs tackroom 3.3 or newer, for `tackroom dash --json`. From a checkout:
+[bb](https://getbb.app) can show tackroom as a tab in the side panel of every thread, from the bb plugin in [`integrations/bb/`](https://github.com/yourconscience/tackroom/tree/main/integrations/bb). It needs tackroom 3.3 or newer, for `tackroom dash --json`. From a checkout:
 
 ```bash
-cd bb
+cd integrations/bb
 npm install
 bb plugin install .
 bb plugin list       # tackroom@0.1.0  running
 ```
 
-bb registers the folder in place and builds it; after a pull, run `bb plugin install .` there again. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` on the machine bb's server runs on, with that machine's `PATH`, never in the browser, and draws the same documents as the other panels:
+bb registers the folder in place and builds it; after a pull, run `bb plugin install .` there again. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` on the machine bb's server runs on, with that machine's `PATH`, never in the browser. Under the dash's headline and a refresh button it has four views:
 
-- **Answer.** The dash's headline and the sentences under it from `tackroom dash --json`, when it was checked, a refresh button and the counts of skills, roles, MCP servers, hooks and crons.
-- **Harnesses.** How many are in sync, and a row for each one that needs a sync or is broken.
-- **Sync.** The Sync button on the Harnesses heading shows the plan of `tackroom sync --dry-run --json` in the tab: each change once with the harnesses it touches, and in red what the sync removes or overwrites. It applies that plan alone with `tackroom sync --plan-digest`; when the plan or the config changed since it loaded, nothing is applied and the tab shows the refusal.
-- **Machines.** With more than one machine in `crons.hosts`, each one's health and summary.
-- **Crons.** Every job from `tackroom cron collect`, failing ones first. At least five rows show, and always every job that fails or whose last run failed; bb's "more" row opens the rest. A job opens into its details, with Run now and Pause, or Resume when it is paused, on launchd jobs, through `tackroom cron run|pause|resume`. As in the dash, an action runs only on a job that is still in the last collect; otherwise the tab says to refresh.
+- **Now.** What needs you, each with its own buttons: harnesses that need a sync (Review sync), a broken harness, a machine with uncommitted changes in the config root (Show changes, Ask agent to commit) or one that fails (Check again, Ask agent), and a cron job that fails (Run now, Open log, Ask agent). Then the harnesses with the Sync button, and tiles with the counts that open the other views.
+- **Crons.** Every job from `tackroom cron collect`, failing ones first, with its schedule and last run, and Run now, or Resume, on the row. A job opens into its details, with Run now and Pause, or Resume when it is paused, on launchd jobs, through `tackroom cron run|pause|resume`, and Open log, which shows a job's log on this machine in bb's file preview. As in the dash, an action runs only on a job that is still in the last collect; otherwise the tab says to refresh.
+- **Config.** The MCP servers from `tackroom config inventory`, each with a switch that runs `tackroom config set mcp_servers/NAME/enabled true|false` and then opens the sync plan: nothing reaches an agent until that plan is applied. Below them the skills with a filter, the pinned sources from `tackroom skill sources --json`, the hooks and the roles.
+- **Machines.** Every machine from `tackroom hosts --json`, with its tackroom version, config commit, uncommitted changes and what is out of sync. Show changes lists `git status --short` of this machine's config root. Where the scan offers a fix, Fix shows `tackroom hosts fix --dry-run`, and Run fix applies it only while that is still the plan; otherwise the new preview shows.
 
-The tab loads when it shows, and again after a sync or an action. A load under a minute old is reused, so moving between threads does not probe every host again; the refresh button always loads anew. Two settings match the Claude Code plugin's options: `tackroom`, the program to run, and `config`, the full path of a config file other than the default.
+The Sync button shows the plan of `tackroom sync --dry-run --json` above the view: each change once with the harnesses it touches, and in red what the sync removes or overwrites. It applies that plan alone with `tackroom sync --plan-digest`; when the plan or the config changed since it loaded, nothing is applied and the tab shows the refusal.
+
+Ask agent adds a prompt about the problem to the end of the thread's message, to edit and send; on a phone the panel closes so the message box shows.
+
+The tab shows the last answer at once, from memory or, after bb restarts, from disk, and checks again behind it: a machine that does not answer over SSH holds the check for ssh's 10-second connect timeout, and the new answer replaces the old one when it comes. An answer under a minute old is not checked again; the refresh button always checks. Two settings match the Claude Code plugin's options: `tackroom`, the program to run, and `config`, the full path of a config file other than the default.
 
 ```bash
 bb plugin config tackroom set tackroom /usr/local/bin/tackroom

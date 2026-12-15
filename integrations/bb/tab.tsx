@@ -865,10 +865,13 @@ export function TackroomTab() {
   const fix = async (host: string, dryRun: boolean) => {
     setBusy(`fix:${host}`);
     try {
-      const result = await rpc.call("fix", { host, dryRun });
+      const result = await rpc.call("fix", { host, dryRun, shown: fixPlans[host] ?? "" });
       if (dryRun) {
         if (result.ok) setFixPlans((plans) => ({ ...plans, [host]: result.message }));
         else toast.error(result.message);
+      } else if (result.preview) {
+        setFixPlans((plans) => ({ ...plans, [host]: result.preview }));
+        toast.error(result.message);
       } else {
         if (result.ok) toast.success(`Fixed ${hostName(host)}`);
         else toast.error(`Fix on ${hostName(host)} failed: ${result.message}`);

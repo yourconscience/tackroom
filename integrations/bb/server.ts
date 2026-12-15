@@ -170,8 +170,12 @@ export const rpcContract = defineRpcContract({
   },
   hosts: { input: z.null(), output: z.array(machineSchema) },
   fix: {
-    input: z.object({ host: operand, dryRun: z.boolean() }).strict(),
-    output: resultSchema,
+    // shown: the preview the user saw; the fix runs only while it is still
+    // the plan, and otherwise the new preview comes back to review.
+    input: z
+      .object({ host: operand, dryRun: z.boolean(), shown: z.string().max(4000) })
+      .strict(),
+    output: resultSchema.extend({ preview: z.string() }),
   },
   changes: {
     input: z.null(),
@@ -601,9 +605,21 @@ export default async function plugin(bb: BbPluginApi) {
 
     // `hosts fix` sets up, pulls or syncs on that machine; it never commits
     // or pushes. The dry run prints what it would run.
-    fix: async ({ host: name, dryRun }) => {
+    fix: async ({ host: name, dryRun, shown }) => {
       if (!machines.find((m) => m.host === name)?.canFix)
-        return { ok: false, message: `The last scan had no fix for ${name}. Check again first.` };
+        return { ok: false, message: `The last scan had no fix for ${name}. Check again first.`, preview: "" };
+      // `hosts fix` works its plan out again on every call, so the apply
+      // first checks that the plan is still the one previewed.
+      if (!dryRun) {
+        const again = await tackroom(["hosts", "fix", "--dry-run", name], 300_000);
+        const preview = (again.stdout.trim() || again.stderr.trim()).slice(0, 2000);
+        if (again.exitCode !== 0 || preview !== shown.trim())
+          return {
+            ok: false,
+            message: "The fix changed since the preview. Review the new one.",
+            preview,
+          };
+      }
       let ran: Ran;
       try {
         ran = await tackroom(
@@ -617,7 +633,7 @@ export default async function plugin(bb: BbPluginApi) {
       const [first, second] = ran.exitCode === 0 ? [ran.stdout, ran.stderr] : [ran.stderr, ran.stdout];
       const text = (first.trim() || second.trim()).slice(0, 2000);
 
-      return { ok: ran.exitCode === 0, message: text || `exit ${ran.exitCode}` };
+      return { ok: ran.exitCode === 0, message: text || `exit ${ran.exitCode}`, preview: "" };
     },
 
     // What is uncommitted in this machine's config root, as git lists it.
