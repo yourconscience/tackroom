@@ -2,7 +2,7 @@
 # <xbar.title>tackroom</xbar.title>
 # <xbar.desc>The sync state and the failing scheduled jobs of tackroom, from tackroom dash --json.</xbar.desc>
 # <xbar.dependencies>tackroom</xbar.dependencies>
-# <xbar.abouturl>https://github.com/yourconscience/tackroom/blob/main/swiftbar/RECIPE.md</xbar.abouturl>
+# <xbar.abouturl>https://github.com/yourconscience/tackroom/blob/main/integrations/swiftbar/RECIPE.md</xbar.abouturl>
 
 # tackroom in the macOS menu bar, through SwiftBar. Needs tackroom 3.3 or later.
 # Install and menu: RECIPE.md beside this file. Uses only what macOS ships:

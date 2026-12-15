@@ -7,9 +7,9 @@ A block for the [Tern terminal](https://stencil.so/tern) that shows every schedu
 From a tackroom checkout:
 
 ```sh
-tern plugin link ./tern/plugins/tackroom-crons
+tern plugin link ./integrations/tern/plugins/tackroom-crons
 # or, to install a copy:
-tern plugin install ./tern/plugins/tackroom-crons
+tern plugin install ./integrations/tern/plugins/tackroom-crons
 ```
 
 Open with **Open tackroom crons** in the palette, or `Ctrl+Alt+C`. To change it, bind the action `plugin.tackroom-crons.open` in Tern's Keyboard settings.

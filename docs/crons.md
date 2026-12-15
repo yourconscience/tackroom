@@ -163,7 +163,7 @@ While the pull job is missing, paused, broken or its last run failed, `status` p
 
 ## See jobs in Claude Code and Pi
 
-The same view is available inside Claude Code and Pi, from the [`claude/`](https://github.com/yourconscience/tackroom/tree/main/claude) and [`pi/`](https://github.com/yourconscience/tackroom/tree/main/pi) folders of the repository. Both list the jobs from `cron collect` and act through `tackroom cron run|pause|resume`; `/tackroom` opens them.
+The same view is available inside Claude Code and Pi, from the [`integrations/claude-code/`](https://github.com/yourconscience/tackroom/tree/main/integrations/claude-code) and [`integrations/pi/`](https://github.com/yourconscience/tackroom/tree/main/integrations/pi) folders of the repository. Both list the jobs from `cron collect` and act through `tackroom cron run|pause|resume`; `/tackroom` opens them.
 
 How to install them, their options and what else the Claude Code pane does are in [plugins.md](plugins.md#tackroom-in-claude-code-and-pi).
 

@@ -1,6 +1,6 @@
 # tackroom in the menu bar
 
-[SwiftBar](https://github.com/swiftbar/SwiftBar) shows the output of a script as an item in the macOS menu bar. `swiftbar/tackroom.5m.sh` is such a script. It runs [`tackroom dash --json`](../docs/terminals.md#as-json) every 5 minutes and shows what [`tackroom dash`](../docs/terminals.md#dash) shows: whether everything is in sync and which scheduled jobs fail. tackroom has no command for it and never edits SwiftBar's settings.
+[SwiftBar](https://github.com/swiftbar/SwiftBar) shows the output of a script as an item in the macOS menu bar. `integrations/swiftbar/tackroom.5m.sh` is such a script. It runs [`tackroom dash --json`](../../docs/terminals.md#as-json) every 5 minutes and shows what [`tackroom dash`](../../docs/terminals.md#dash) shows: whether everything is in sync and which scheduled jobs fail. tackroom has no command for it and never edits SwiftBar's settings.
 
 <img src="preview.png" width="245" alt="The tackroom item in the macOS menu bar, open: a warning mark with the number 3, the headline 1 failing, 2 need attention, three jobs with their exit codes, Run now under two of them, then Sync now, Open view and Refresh.">
 
@@ -41,16 +41,16 @@ When `tackroom` cannot be found or `dash --json` fails, the dropdown is one line
 2. Put the script in that folder and make it executable. From a tackroom checkout, with `~/Documents/SwiftBar` standing for your Plugin Folder:
 
    ```sh
-   ln -s "$PWD/swiftbar/tackroom.5m.sh" ~/Documents/SwiftBar/tackroom.5m.sh
+   ln -s "$PWD/integrations/swiftbar/tackroom.5m.sh" ~/Documents/SwiftBar/tackroom.5m.sh
    # or copy it:
-   cp swiftbar/tackroom.5m.sh ~/Documents/SwiftBar/
+   cp integrations/swiftbar/tackroom.5m.sh ~/Documents/SwiftBar/
    chmod +x ~/Documents/SwiftBar/tackroom.5m.sh
    ```
 
    Without a checkout, download the file:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/yourconscience/tackroom/main/swiftbar/tackroom.5m.sh -o ~/Documents/SwiftBar/tackroom.5m.sh
+   curl -fsSL https://raw.githubusercontent.com/yourconscience/tackroom/main/integrations/swiftbar/tackroom.5m.sh -o ~/Documents/SwiftBar/tackroom.5m.sh
    chmod +x ~/Documents/SwiftBar/tackroom.5m.sh
    ```
 
@@ -68,7 +68,7 @@ Actions run in the background, with no Terminal window and no output shown, and 
 
 | Item | Runs |
 | --- | --- |
-| Run now | `tackroom cron run ID`, or `tackroom cron run --host HOST ID` for a job on another machine. It starts the launchd job as [crons.md](../docs/crons.md#run-pause-and-resume-jobs) describes. A job from another scheduler has no Run now, because the actions work on launchd jobs only. The result shows at a later refresh, once the job has finished. |
+| Run now | `tackroom cron run ID`, or `tackroom cron run --host HOST ID` for a job on another machine. It starts the launchd job as [crons.md](../../docs/crons.md#run-pause-and-resume-jobs) describes. A job from another scheduler has no Run now, because the actions work on launchd jobs only. The result shows at a later refresh, once the job has finished. |
 | Sync now | `tackroom sync`. It asks nothing first, unlike `s` in the dash. |
 | Open view | `tackroom view`: starts the web view when none runs and opens it in your default browser. |
 | Refresh | Runs the script again. |
@@ -97,4 +97,4 @@ SwiftBar runs the script and its actions in a login shell, so a variable that `~
 ## Not planned
 
 - Editing SwiftBar's preferences or its Plugin Folder behind the person's back.
-- Pause and Resume in the menu. The [dash](../docs/terminals.md#dash) and the [web view](../docs/view.md) have them.
+- Pause and Resume in the menu. The [dash](../../docs/terminals.md#dash) and the [web view](../../docs/view.md) have them.
