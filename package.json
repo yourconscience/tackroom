@@ -10,7 +10,7 @@
   },
   "keywords": ["pi-package"],
   "pi": {
-    "extensions": ["./pi/extensions/tackroom.ts"],
+    "extensions": ["./integrations/pi/extensions/tackroom.ts"],
     "skills": [],
     "prompts": [],
     "themes": []

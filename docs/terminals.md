@@ -158,7 +158,7 @@ Every change goes through a tackroom command, so the panel never has data or act
 
 #### Install
 
-The panel is two Herdr mods, `tackroom` and `tackroom-toggle`, in [`herdr/tackroom/`](https://github.com/yourconscience/tackroom/tree/main/herdr/tackroom), with a [recipe](https://github.com/yourconscience/tackroom/blob/main/herdr/tackroom/RECIPE.md) that adds them to the layout you already use: a tackroom button after Files and Changes, and the panel in the right column.
+The panel is two Herdr mods, `tackroom` and `tackroom-toggle`, in [`integrations/herdr/`](https://github.com/yourconscience/tackroom/tree/main/integrations/herdr), with a [recipe](https://github.com/yourconscience/tackroom/blob/main/integrations/herdr/RECIPE.md) that adds them to the layout you already use: a tackroom button after Files and Changes, and the panel in the right column.
 
 - It needs tackroom 2.4 or newer on the PATH Herdr runs programs with; otherwise set the block's `tackroom` prop to its path.
 - Sync and the on and off buttons need a tackroom with `config set` and `sync --plan-digest`, tackroom 2.6 or newer; with an older one they stay hidden and only the Crons tab changes anything.
@@ -174,7 +174,7 @@ The agent reads the recipe and both mods, tells you what they run, copies them i
 By hand, from a checkout of this repository:
 
 ```bash
-cp -R herdr/tackroom/mods/* ~/.config/herdr-app/mods/
+cp -R integrations/herdr/mods/* ~/.config/herdr-app/mods/
 ```
 
 Then follow "Add to your window" in the recipe: put the `tabs` block in a row with a `tackroom-toggle` block, and add a `tackroom` block to the `panel-body` stack. Use `$HERDR_APP_HOME` in place of `~/.config/herdr-app` if you set it.
@@ -244,11 +244,11 @@ tackroom has not checked whether terminals in the Herdr app set `HERDR_ENV`. See
 ### Shipped
 
 - `tackroom doctor` checks Tern: installed, version, runnable (`checkTern`). An absent Tern reports `skipped` (a pass), never a failure. A `tern` on PATH whose `--version` is not Tern's `tern VERSION (COMMIT)` also reports `skipped`.
-- `tackroom tern` opens a tackroom workspace in Tern: a "tackroom" session in the config root with a shell pane above a [`tackroom dash`](#dash) pane, in equal halves, because Tern splits only right and down and has no size option. The window then shows that session. Recipe: [`tern/RECIPE.md`](../tern/RECIPE.md).
+- `tackroom tern` opens a tackroom workspace in Tern: a "tackroom" session in the config root with a shell pane above a [`tackroom dash`](#dash) pane, in equal halves, because Tern splits only right and down and has no size option. The window then shows that session. Recipe: [`integrations/tern/RECIPE.md`](../integrations/tern/RECIPE.md).
   - The dash pane runs the same `tackroom` that opened it, by its absolute path.
   - `--dry-run` prints the `tern` commands; `--config PATH` takes a config file, as every other command does, and opens the session in its folder. Without it the root follows `$TACKROOM_HOME`, else `~/.agents`.
 - A crons panel: the `tackroom-crons` Tern plugin shows `tackroom cron collect` as a block, host health and per-host jobs, with Run now / Pause / Resume for launchd jobs, through the same `tackroom cron run|pause|resume` verbs as the web view and the Herdr panel.
-  - Install from a checkout with `tern plugin link ./tern/plugins/tackroom-crons` (or `tern plugin install` for a copy), then open it from the palette or `Ctrl+Alt+C`. Recipe: [`tern/plugins/tackroom-crons/RECIPE.md`](../tern/plugins/tackroom-crons/RECIPE.md).
+  - Install from a checkout with `tern plugin link ./integrations/tern/plugins/tackroom-crons` (or `tern plugin install` for a copy), then open it from the palette or `Ctrl+Alt+C`. Recipe: [`integrations/tern/plugins/tackroom-crons/RECIPE.md`](../integrations/tern/plugins/tackroom-crons/RECIPE.md).
 
 ### Planned
 
@@ -265,14 +265,14 @@ Tern panes are terminals. Integration goes through the `tern` CLI, the plugin AP
 ### Shipped
 
 - `tackroom doctor` checks Rex (`checkRex`): it runs `rex version`. With Rex absent it reports `skipped`, which counts as a pass. With Rex installed but not runnable it warns. Otherwise it prints the version line.
-- `tackroom rex` shows or hides the tackroom panel in the Rex session it runs in: [`tackroom dash`](#dash) in a floating pane at the right edge of the window, at full height. Recipe: [`rex/RECIPE.md`](../rex/RECIPE.md).
+- `tackroom rex` shows or hides the tackroom panel in the Rex session it runs in: [`tackroom dash`](#dash) in a floating pane at the right edge of the window, at full height. Recipe: [`integrations/rex/RECIPE.md`](../integrations/rex/RECIPE.md).
   - The first run opens the panel and focuses it. The next run hides it and the one after shows it again; hidden, the dash keeps running but skips its timed refreshes, so a hidden panel does not probe your hosts, and showing it again presses F5 in it so it refreshes at once. `q` in the dash closes the panel.
   - A session has one panel. Run from another window of the session, `tackroom rex` closes the panel there and opens it in this window.
   - The panel aims for 62 columns, within 30% to 60% of the window's width. It floats over the panes on the right instead of resizing them, so nothing reflows when it shows or hides.
   - It creates no session or window and renames nothing. It finds its session and window by `REX_SESSION` and `REX_BLOCK`, which Rex sets in every pane; outside Rex it is an error, as is an absent `rex`.
   - The dash runs the same `tackroom` that opened it, by its absolute path, in the config root. Its pane is labelled `tackroom`, which is how a later run finds the panel.
   - `--dry-run` prints the `rex` command that would change the panel; `--config PATH` takes a config file, as every other command does.
-- Palette actions: `rex/tackroom.lua`, which you `require` from Rex's `init.lua`, adds two actions under "tackroom" in the command palette. Install: [`rex/RECIPE.md`](../rex/RECIPE.md#palette-actions).
+- Palette actions: `integrations/rex/tackroom.lua`, which you `require` from Rex's `init.lua`, adds two actions under "tackroom" in the command palette. Install: [`integrations/rex/RECIPE.md`](../integrations/rex/RECIPE.md#palette-actions).
   - Toggle tackroom Panel (`tackroom rex` for the window the palette was opened in), which you can bind to a key.
   - Open tackroom View on Crons (`tackroom view` on its Crons tab in the default browser, started when none runs).
 - Crons with actions: the panel's [dash](#dash) lists the jobs and has Run now, Pause and Resume for launchd jobs. The web view has them too; Open tackroom View on Crons opens its Crons tab ([crons.md](crons.md)).
@@ -300,11 +300,11 @@ By default cmux accepts commands only from processes started inside cmux, so run
 
 ## Menu bar
 
-[SwiftBar](https://github.com/swiftbar/SwiftBar) runs a script every few minutes and shows its output as an item in the macOS menu bar. tackroom has no command for it and does not check for SwiftBar. `swiftbar/tackroom.5m.sh` is a SwiftBar plugin that you copy into SwiftBar's Plugin Folder, and it reads [`tackroom dash --json`](#as-json).
+[SwiftBar](https://github.com/swiftbar/SwiftBar) runs a script every few minutes and shows its output as an item in the macOS menu bar. tackroom has no command for it and does not check for SwiftBar. `integrations/swiftbar/tackroom.5m.sh` is a SwiftBar plugin that you copy into SwiftBar's Plugin Folder, and it reads [`tackroom dash --json`](#as-json).
 
 ### Shipped
 
-- `swiftbar/tackroom.5m.sh`, a menu bar item that needs tackroom 3.3 or later. Recipe: [`swiftbar/RECIPE.md`](../swiftbar/RECIPE.md).
+- `integrations/swiftbar/tackroom.5m.sh`, a menu bar item that needs tackroom 3.3 or later. Recipe: [`integrations/swiftbar/RECIPE.md`](../integrations/swiftbar/RECIPE.md).
   - The item is a mark for the dash's level, a check mark when all is clear, and a warning mark with the number of things that fail or need attention otherwise.
   - The dropdown has the headline and the sentences under it, one row for each job that fails or whose last run failed, with its host when it is not this machine and its result, then Sync now (`tackroom sync`), Open view (`tackroom view`) and Refresh, and the time of the check.
   - Under a launchd job, Run now runs `tackroom cron run [--host HOST] ID`, as the dash's Enter does.

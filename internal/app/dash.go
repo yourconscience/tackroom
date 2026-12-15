@@ -1102,7 +1102,7 @@ func (m dashModel) unreadableSources() int {
 }
 
 // answer is the headline and the sentences under it, counted as the Herdr
-// panel's Overview counts (overviewModel in herdr/tackroom/mods/tackroom), so
+// panel's Overview counts (overviewModel in integrations/herdr/mods/tackroom), so
 // the two agree. Failing: a failing cron, a harness with a conflict or an
 // unreadable config, a failing machine, a host the crons collect could not
 // reach that is not a machine already counted. Needs attention: a cron whose

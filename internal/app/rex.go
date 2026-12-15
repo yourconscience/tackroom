@@ -75,7 +75,7 @@ func runRexCommand(args []string) error {
 	// ones it was run from.
 	session, here := os.Getenv("REX_SESSION"), os.Getenv("REX_BLOCK")
 	if session == "" {
-		return errors.New("tackroom rex toggles a panel in the Rex session it runs in: run it in a Rex pane, or from Rex's command palette with rex/tackroom.lua")
+		return errors.New("tackroom rex toggles a panel in the Rex session it runs in: run it in a Rex pane, or from Rex's command palette with integrations/rex/tackroom.lua")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

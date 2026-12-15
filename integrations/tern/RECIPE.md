@@ -3,7 +3,7 @@
 [Tern](https://stencil.so/tern) is the multiplexing terminal by Stencil Labs. `tackroom tern` opens a Tern session named "tackroom" in the config root, with two panes:
 
 - a shell in the config root on top,
-- `tackroom dash` below it, a live screen with the sync state and the scheduled jobs, with Run now, Pause and Resume for launchd jobs ([terminals.md](../docs/terminals.md#dash)).
+- `tackroom dash` below it, a live screen with the sync state and the scheduled jobs, with Run now, Pause and Resume for launchd jobs ([terminals.md](../../docs/terminals.md#dash)).
 
 ## What you get
 
@@ -35,9 +35,9 @@ tern focus <shell> --json
 The `tackroom-crons` plugin adds a block that shows every cron job tackroom collects, with Run now / Pause / Resume for launchd jobs. From a tackroom checkout:
 
 ```
-tern plugin link ./tern/plugins/tackroom-crons
+tern plugin link ./integrations/tern/plugins/tackroom-crons
 # or, to install a copy:
-tern plugin install ./tern/plugins/tackroom-crons
+tern plugin install ./integrations/tern/plugins/tackroom-crons
 ```
 
 Open it with **Open tackroom crons** in the palette, or `Ctrl+Alt+C`. Details: [`plugins/tackroom-crons/RECIPE.md`](plugins/tackroom-crons/RECIPE.md).

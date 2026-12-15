@@ -133,7 +133,7 @@ tackroom status      # claude: plugins (1) egm@tackroom-external   agy: plugins 
 
 ## tackroom in Claude Code and Pi
 
-The sync status and scheduled jobs from [Crons](crons.md) are also available inside Claude Code and Pi, as a plugin and a package from the [`claude/`](https://github.com/yourconscience/tackroom/tree/main/claude) and [`pi/`](https://github.com/yourconscience/tackroom/tree/main/pi) folders of the repository.
+The sync status and scheduled jobs from [Crons](crons.md) are also available inside Claude Code and Pi, as a plugin and a package from the [`integrations/claude-code/`](https://github.com/yourconscience/tackroom/tree/main/integrations/claude-code) and [`integrations/pi/`](https://github.com/yourconscience/tackroom/tree/main/integrations/pi) folders of the repository.
 
 ```bash
 claude plugin install tackroom --marketplace yourconscience/tackroom

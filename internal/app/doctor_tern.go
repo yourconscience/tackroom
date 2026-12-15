@@ -29,7 +29,7 @@ var ternVersion = regexp.MustCompile(`^tern \S+ \([0-9a-f]+\)$`)
 
 // checkTern reports whether the Tern terminal (Stencil Labs) is installed and
 // runnable. The optional tackroom integration for Tern is the workspace command
-// and the crons plugin (shipping under tern/); this check only verifies the CLI
+// and the crons plugin (shipping under integrations/tern/); this check only verifies the CLI
 // so `tackroom doctor` can tell a missing or broken terminal apart from a
 // healthy one. Tern is optional, so an absent binary, or a `tern` on PATH that
 // is not the Tern terminal, is a pass, not a failure.
