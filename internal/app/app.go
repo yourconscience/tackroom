@@ -94,8 +94,8 @@ type externalSkillSource struct {
 	Materialize bool     `yaml:"materialize,omitempty"`
 	MCP         bool     `yaml:"mcp,omitempty"`
 	MCPAgents   []string `yaml:"mcp_agents,omitempty"`
-	// Plugin installs the source as a native plugin in Claude Code, through
-	// its CLI, instead of linking its skills there.
+	// Plugin installs the source as a native plugin in Claude Code and
+	// Antigravity, through their own CLIs, instead of linking its skills there.
 	Plugin bool `yaml:"plugin,omitempty"`
 	// ExcludeAgents lists agents that do not get this source's skills, e.g.
 	// Claude Code when the same repo is already installed there as a plugin.

@@ -222,9 +222,11 @@ func injectPluginMCPServersMode(cfg *config, home string, createDataDir bool) {
 	for _, d := range duplicates {
 		fmt.Fprintf(os.Stderr, "warning: plugin name declared by several sources: %s; none is installed into Codex\n", d)
 	}
-	_, claudeDuplicates := nativePluginSources(*cfg, home, agentClaudeCode)
-	for _, d := range claudeDuplicates {
-		fmt.Fprintf(os.Stderr, "warning: plugin name declared by several sources: %s; none is installed into Claude Code\n", d)
+	for _, agentName := range []string{agentClaudeCode, agentAgy} {
+		_, duplicates := nativePluginSources(*cfg, home, agentName)
+		for _, d := range duplicates {
+			fmt.Fprintf(os.Stderr, "warning: plugin name declared by several sources: %s; none is installed into %s\n", d, agentName)
+		}
 	}
 
 	type injected struct {
