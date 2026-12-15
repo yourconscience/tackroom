@@ -160,16 +160,14 @@ With tackroom 2.6 or newer the pane also syncs and edits, as the [Herdr panel](t
 
 ## tackroom in bb
 
-[bb](https://getbb.app) can show tackroom as a tab in the side panel of every thread, from the bb plugin in [`integrations/bb/`](https://github.com/yourconscience/tackroom/tree/main/integrations/bb). It needs tackroom 3.3 or newer, for `tackroom dash --json`. From a checkout:
+[bb](https://getbb.app) can show tackroom as a tab in the side panel of every thread, from the bb plugin in [`integrations/bb/`](https://github.com/yourconscience/tackroom/tree/main/integrations/bb). It needs tackroom 3.3 or newer, for `tackroom dash --json`. Install it from the release tags, and bb fetches and builds it:
 
 ```bash
-cd integrations/bb
-npm install
-bb plugin install .
+bb plugin install git:github.com/yourconscience/tackroom@^3.5.0 --subdirectory integrations/bb
 bb plugin list       # tackroom@0.1.0  running
 ```
 
-bb registers the folder in place and builds it; after a pull, run `bb plugin install .` there again. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` on the machine bb's server runs on, with that machine's `PATH`, never in the browser. Under the dash's headline and a refresh button it has four views:
+bb keeps the range and follows tackroom's `vX.Y.Z` tags within it: `bb plugin outdated` lists a newer release and `bb plugin update tackroom` takes it ([bb's plugin guide](https://getbb.app), `bb guide plugins`). To change the plugin, install it from a checkout instead: `npm install`, then `bb plugin install .` in `integrations/bb`; bb builds the folder in place, and after a pull you run `bb plugin install .` there again. bb moves a plugin between a git source and a folder only after `bb plugin uninstall tackroom`, which also deletes the tab's settings. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` on the machine bb's server runs on, with that machine's `PATH`, never in the browser. Under the dash's headline and a refresh button it has four views:
 
 - **Now.** What needs you, each with its own buttons: harnesses that need a sync (Review sync), a broken harness, a machine with uncommitted changes in the config root (Show changes, Ask agent to commit) or one that fails (Check again, Ask agent), and a cron job that fails (Run now, Open log, Ask agent). Then the harnesses with the Sync button, and tiles with the counts that open the other views.
 - **Crons.** Every job from `tackroom cron collect`, failing ones first, with its schedule and last run, and Run now, or Resume, on the row. A job opens into its details, with Run now and Pause, or Resume when it is paused, on launchd jobs, through `tackroom cron run|pause|resume`, and Open log, which shows a job's log on this machine in bb's file preview. As in the dash, an action runs only on a job that is still in the last collect; otherwise the tab says to refresh.
