@@ -11,6 +11,8 @@
 //   hosts      `hosts --json` (every machine, with whether a fix can run)
 //   fix        `hosts fix HOST [--dry-run]`, only where the last scan said so
 //   changes    `git status --short` in this machine's config root
+// With Failure alerts on, it also takes that overview on a schedule and sends
+// a bb notification for what started failing since the last one.
 // tackroom itself runs on the bb host through host.ts, never in the browser.
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
@@ -197,6 +199,9 @@ const OFF = ["disabled", "not_loaded"];
 // so moving between threads does not probe every host each time.
 const FRESH_MS = 60_000;
 
+// Minutes between background checks, by the Failure alerts setting.
+const ALERTS = { off: 0, "15m": 15, "1h": 60, "4h": 240 };
+
 type Ran = { exitCode: number; stdout: string; stderr: string };
 
 const lastLine = (ran: Ran) =>
@@ -231,28 +236,46 @@ function toJob(raw: z.infer<typeof collectedJobSchema>): Job {
   };
 }
 
+// What an alert reports: a harness sync cannot write, a machine that answers
+// but fails, and a cron job that fails or failed its last run. A machine that
+// does not answer is left out, because a sleeping laptop is not a failure.
+function failures({ dash, jobs, dashError, cronError }: Overview) {
+  const found: Record<string, string> = {};
+  if (dash === null || jobs === null)
+    found["tackroom"] = `tackroom did not answer: ${dashError || cronError}`;
+  for (const name of dash?.harnesses.broken ?? [])
+    found[`harness:${name}`] = `${name}: conflict or unreadable config`;
+  for (const { host, health, summary } of dash?.machines ?? [])
+    if (health === "fail" && !summary.startsWith("Unreachable"))
+      found[`machine:${host}`] = `${host === "local" ? "This machine" : host}: ${summary}`;
+  for (const job of jobs ?? [])
+    if (job.health === "fail" || job.health === "warn")
+      found[`job:${job.host}/${job.source}/${job.id}`] =
+        `${job.name}${job.host === "local" ? "" : ` on ${job.host}`}: ${job.problems[0] || job.result || "failed"}`;
+
+  return found;
+}
+
 export default async function plugin(bb: BbPluginApi) {
   const settings = bb.settings.define({
-    tackroom: {
-      type: "string",
-      label: "tackroom program",
+    alerts: {
+      type: "select",
+      label: "Failure alerts",
       description:
-        "The tackroom to run on the bb host: a name on its PATH or a full path.",
-      default: "tackroom",
-    },
-    config: {
-      type: "string",
-      label: "Config file",
-      description:
-        "Full path of a tackroom.yaml other than the default. Empty uses $TACKROOM_HOME or ~/.agents.",
-      default: "",
+        "Checks tackroom in the background and sends a bb notification, on your phone too, when a cron job, a harness or a machine starts failing. A machine that is only offline does not count.",
+      options: ["off", "15m", "1h", "4h"],
+      experimental_optionLabels: {
+        off: "Off",
+        "15m": "Check every 15 minutes",
+        "1h": "Check every hour",
+        "4h": "Check every 4 hours",
+      },
+      default: "off",
     },
   });
 
   const host = bb.hosts.experimental_client({ contract: hostContract });
 
-  // args is [command, verb or flag, ...]; --config goes right after those
-  // two, because the cron verbs take their flags before the job id.
   async function run(bin: string, args: string[], timeoutMs: number): Promise<Ran> {
     const { primaryHostId } = await bb.sdk.system.config();
     if (primaryHostId === null)
@@ -265,15 +288,8 @@ export default async function plugin(bb: BbPluginApi) {
     );
   }
 
-  async function tackroom(args: string[], timeoutMs: number): Promise<Ran> {
-    const { tackroom: bin, config } = await settings.get();
-
-    return run(
-      bin || "tackroom",
-      [...args.slice(0, 2), ...(config ? ["--config", config] : []), ...args.slice(2)],
-      timeoutMs,
-    );
-  }
+  const tackroom = (args: string[], timeoutMs: number) =>
+    run("tackroom", args, timeoutMs);
 
   // tackroom's JSON answer, or its own message as the error.
   async function json(args: string[], timeoutMs: number): Promise<unknown> {
@@ -335,7 +351,7 @@ export default async function plugin(bb: BbPluginApi) {
   // One load at a time serves every tab that asks while it runs. The last
   // answer is kept, on disk too, and shown at once: as it is for a minute,
   // after that marked as updating while a new load runs. Refresh skips the
-  // minute. A sync, an action or a settings change starts a new generation:
+  // minute. A sync or an action starts a new generation:
   // what loaded before it is shown only as updating, never as current.
   const KEY = "overview";
   let generation = 0;
@@ -388,14 +404,49 @@ export default async function plugin(bb: BbPluginApi) {
     scanned = [];
   }
 
-  // What the last inventory and machine scan allowed came from the old config.
-  settings.onChange(() => {
-    invalidate();
-    servers = [];
-    machines = [];
-  });
   // Warm the answer when bb starts, so the first tab opened has it.
   start().catch(() => {});
+
+  // What the last alert check found failing. A failure is reported once, and
+  // again only after a check found it gone. Turning alerts off forgets it.
+  const FAILING = "failing";
+  let alertedAt = 0;
+
+  settings.onChange(({ alerts }) => {
+    if (alerts !== "off") return;
+    alertedAt = 0;
+    bb.storage.kv.delete(FAILING).catch(() => {});
+  });
+
+  bb.background.schedule("alerts", "*/15 * * * *", async () => {
+    const { alerts } = await settings.get();
+    const minutes = ALERTS[alerts as keyof typeof ALERTS];
+    // Half a minute of slack: a tick can come slightly early.
+    if (!minutes || Date.now() - alertedAt < minutes * 60_000 - 30_000) return;
+
+    alertedAt = Date.now();
+    const before = (await bb.storage.kv.get<string[]>(FAILING)) ?? [];
+    const value = await start();
+    const found = failures(value);
+    const fresh = Object.keys(found).filter((key) => !before.includes(key));
+    if (fresh.length > 0) {
+      const { channels } = await bb.sdk.plugins.callRpc({
+        pluginId: "push-notifications",
+        method: "notifications.send",
+        input: {
+          title: `tackroom: ${fresh.length} new failure${fresh.length === 1 ? "" : "s"}`,
+          body: fresh.map((key) => found[key]).join("\n"),
+        },
+        outputSchema: z.object({ channels: z.array(z.string()) }),
+      });
+      // Not saved as reported then, so the next check sends it again.
+      if (channels.length === 0)
+        throw new Error("No bb notification channel took the alert");
+    }
+    // Without a full answer, what failed before is unknown, not fixed.
+    const known = value.dash && value.jobs ? [] : before;
+    await bb.storage.kv.set(FAILING, [...new Set([...known, ...Object.keys(found)])]);
+  });
 
   // As with jobs, a change goes only to what the tab was last shown: an MCP
   // server from the last inventory, a machine whose last scan offered a fix.
@@ -534,7 +585,6 @@ export default async function plugin(bb: BbPluginApi) {
     // changes nothing.
     sync: async ({ digest }) => {
       try {
-        // --plan-digest=... stays one argument: --config goes after it.
         const ran = await tackroom(["sync", `--plan-digest=${digest}`], 240_000);
 
         return ran.exitCode === 0

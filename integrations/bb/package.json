@@ -9,7 +9,7 @@
   },
   "bb": {
     "name": "tackroom",
-    "description": "tackroom's sync status and scheduled jobs in every thread's side panel, with Sync, Run now, Pause and Resume.",
+    "description": "tackroom's sync status and scheduled jobs in every thread's side panel, with Sync, Run now, Pause and Resume, and notifications when something starts failing.",
     "branding": {
       "icon": "./tackroom.svg",
       "experimental_icons": {
