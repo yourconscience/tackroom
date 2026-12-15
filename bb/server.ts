@@ -380,6 +380,7 @@ export default async function plugin(bb: BbPluginApi) {
   function invalidate() {
     generation += 1;
     running = null;
+    scanned = [];
   }
 
   settings.onChange(invalidate);

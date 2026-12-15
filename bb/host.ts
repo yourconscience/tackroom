@@ -21,28 +21,41 @@ export default experimental_defineHostEntry({
         });
         let stdout = "";
         let stderr = "";
-        let stopped: unknown = null;
+        let exitCode: number | null = null;
+        let settled = false;
 
-        const stop = (reason: unknown) => {
-          if (stopped !== null) return;
-          stopped = reason;
+        const settle = (finish: () => void) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          context.signal.removeEventListener("abort", onAbort);
+          finish();
+        };
+        const killGroup = () => {
           try {
             if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
           } catch {
             // The group is already gone.
           }
         };
-        const timer = setTimeout(
-          () => stop(new Error(`${what} took longer than ${timeoutMs / 1000} s`)),
-          timeoutMs,
-        );
+        // Settles at once: a child that left the group can keep the pipes
+        // open, and then "close" never comes.
+        const stop = (reason: unknown) => {
+          killGroup();
+          settle(() => reject(reason));
+        };
+        const timer = setTimeout(() => {
+          // tackroom itself finished; only something it left holds the
+          // output open, so its result stands.
+          if (exitCode !== null) {
+            killGroup();
+            const code = exitCode;
+            settle(() => resolve({ exitCode: code, stdout, stderr }));
+          } else stop(new Error(`${what} took longer than ${timeoutMs / 1000} s`));
+        }, timeoutMs);
         // A cancelled call, not a timeout.
         const onAbort = () => stop(context.signal.reason);
         context.signal.addEventListener("abort", onAbort, { once: true });
-        const done = () => {
-          clearTimeout(timer);
-          context.signal.removeEventListener("abort", onAbort);
-        };
         const tooLong = () => {
           if (stdout.length + stderr.length > MAX_OUTPUT)
             stop(new Error(`${what} printed more than 4 MiB`));
@@ -59,18 +72,22 @@ export default experimental_defineHostEntry({
           tooLong();
         });
         child.on("error", (error: NodeJS.ErrnoException) => {
-          done();
-          reject(
-            error.code === "ENOENT"
-              ? new Error(`${bin} is not on the PATH of the bb host`)
-              : error,
+          settle(() =>
+            reject(
+              error.code === "ENOENT"
+                ? new Error(`${bin} is not on the PATH of the bb host`)
+                : error,
+            ),
           );
         });
+        child.on("exit", (code) => {
+          exitCode = code;
+        });
         child.on("close", (code, signal) => {
-          done();
-          if (stopped !== null) reject(stopped);
-          else if (code !== null) resolve({ exitCode: code, stdout, stderr });
-          else reject(new Error(`${what} was stopped by ${signal}`));
+          settle(() => {
+            if (code !== null) resolve({ exitCode: code, stdout, stderr });
+            else reject(new Error(`${what} was stopped by ${signal}`));
+          });
         });
         if (context.signal.aborted) onAbort();
       }),
