@@ -626,9 +626,10 @@ func externalSourceItem(src externalSkillSource, home string) auditItem {
 		}
 	}
 	if src.Plugin {
-		// Claude Code loads more of a native plugin: subagents, commands,
-		// hooks, output styles, bin/ tools, and its MCP and LSP files.
-		for _, rel := range []string{".claude-plugin", "agents", "commands", "hooks", "output-styles", "bin"} {
+		// Claude Code and Antigravity load more of a native plugin: subagents,
+		// commands, hooks, rules, output styles, bin/ tools, and Claude Code's
+		// MCP and LSP files.
+		for _, rel := range []string{".claude-plugin", "agents", "commands", "hooks", "rules", "output-styles", "bin"} {
 			if dir := filepath.Join(cachePath, rel); hasDir(dir) {
 				item.Findings = append(item.Findings, scanTree(dir, cachePath)...)
 			}

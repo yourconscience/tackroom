@@ -22,7 +22,12 @@ import (
 // source's skill links there. The marketplace is tackroom-owned,
 // external/.claude-plugin/marketplace.json; Claude Code reads each plugin in
 // place from the checkout, so a moved pin is live at its next session.
-// Tested with Claude Code 2.1.347.
+//
+// Antigravity installs the same checkout with `agy plugin install <dir>` and
+// copies it into ~/.gemini/config/plugins/<name>, so a moved pin is installed
+// again. It has no marketplace that marks what tackroom installed, so a
+// machine-local record keeps each installed plugin and its commit.
+// Tested with Claude Code 2.1.347 and agy 1.5.30.
 
 const claudeExternalMarketplace = "tackroom-external"
 
@@ -33,13 +38,22 @@ type nativePlugin struct {
 }
 
 // nativePluginManifests lists, per harness, where its CLI reads a plugin's
-// name, in the order it looks.
+// name, in the order it looks. Antigravity also converts a Claude Code plugin.
 var nativePluginManifests = map[string][]string{
 	agentClaudeCode: {".claude-plugin/plugin.json"},
+	agentAgy:        {"plugin.json", ".antigravity-plugin/plugin.json", ".gemini-plugin/plugin.json", ".claude-plugin/plugin.json"},
 }
 
 func claudeExternalMarketplacePath(home string) string {
 	return filepath.Join(externalCacheDir(home), ".claude-plugin", "marketplace.json")
+}
+
+func agyPluginDir(home string, name string) string {
+	return filepath.Join(agyConfigDir(home), "plugins", name)
+}
+
+func agyPluginRecordPath(home string) string {
+	return filepath.Join(tackroomStateDir(home), "agy-plugins.json")
 }
 
 // nativePluginName reads the name in the first of the manifests that exists;
@@ -259,6 +273,88 @@ func planClaudeExternalPlugins(cfg config, home string) (nativePluginPlan, error
 	return plan, nil
 }
 
+// readAgyPluginRecord returns the plugins tackroom installed into Antigravity
+// and the commit each was installed from; a missing file is an empty record.
+func readAgyPluginRecord(home string) (map[string]string, error) {
+	path := agyPluginRecordPath(home)
+	record := map[string]string{}
+	if err := readJSONFile(path, &record); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("parse %s: %w (fix it, or delete it to stop tracking Antigravity plugins tackroom installed)", path, err)
+	}
+	if record == nil { // the file holds null
+		record = map[string]string{}
+	}
+	return record, nil
+}
+
+func writeAgyPluginRecord(home string, record map[string]string) error {
+	path := agyPluginRecordPath(home)
+	if len(record) == 0 {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	data, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return atomicConfigWrite(path, append(data, '\n'), 0o600)
+}
+
+// planAgyPlugins reads Antigravity's own files and tackroom's record; it
+// never runs agy.
+func planAgyPlugins(cfg config, home string) (nativePluginPlan, error) {
+	plugins, _ := nativePluginSources(cfg, home, agentAgy)
+	plan := nativePluginPlan{}
+	record, err := readAgyPluginRecord(home)
+	if err != nil {
+		return plan, err
+	}
+	if len(plugins) == 0 && len(record) == 0 {
+		return plan, nil
+	}
+	var settings struct {
+		Plugins map[string]struct {
+			Enabled *bool `json:"enabled"`
+		} `json:"plugins"`
+	}
+	settingsPath := filepath.Join(agyConfigDir(home), "config.json")
+	if err := readJSONFile(settingsPath, &settings); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return plan, fmt.Errorf("parse %s: %w", settingsPath, err)
+	}
+	wanted := map[string]bool{}
+	for _, p := range plugins {
+		wanted[p.Name] = true
+		commit, owned := record[p.Name]
+		installed := hasDir(agyPluginDir(home, p.Name))
+		enabled := settings.Plugins[p.Name].Enabled
+		switch {
+		case installed && !owned:
+			// The user's own install: leave it, and write nothing for plugins.
+			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("plugin %q in %s was not installed by tackroom; remove it with `agy plugin uninstall %s`, or add agy to exclude_agents of %s", p.Name, agyPluginDir(home, p.Name), p.Name, p.Source))
+		case enabled != nil && !*enabled:
+			plan.Disabled = append(plan.Disabled, p.Name+" (disabled in config.json)")
+		case installed && commit == externalSkillCommitFull(filepath.Join(externalCacheDir(home), p.Source)):
+			plan.Managed = append(plan.Managed, p.Name)
+		default:
+			plan.Add = append(plan.Add, p)
+		}
+	}
+	for name := range record {
+		if !wanted[name] && hasDir(agyPluginDir(home, name)) {
+			plan.Remove = append(plan.Remove, name)
+		}
+	}
+	sort.Strings(plan.Remove)
+	sort.Strings(plan.Managed)
+	sort.Strings(plan.Disabled)
+	return plan, nil
+}
+
 func claudeExternalMarketplaceJSON(entries []map[string]string) ([]byte, error) {
 	data, err := json.MarshalIndent(map[string]interface{}{
 		"name":     claudeExternalMarketplace,
@@ -299,10 +395,16 @@ func withDeclinedPlugins(plan nativePluginPlan, path string) ([]byte, error) {
 }
 
 func augmentNativePluginReport(report *agentReport, agent agentConfig, cfg config, home string) error {
-	if normalizeAgentName(agent.Name) != agentClaudeCode {
+	var plan nativePluginPlan
+	var err error
+	switch normalizeAgentName(agent.Name) {
+	case agentClaudeCode:
+		plan, err = planClaudeExternalPlugins(cfg, home)
+	case agentAgy:
+		plan, err = planAgyPlugins(cfg, home)
+	default:
 		return nil
 	}
-	plan, err := planClaudeExternalPlugins(cfg, home)
 	if err != nil {
 		return err
 	}
@@ -441,15 +543,98 @@ func syncClaudeExternalPlugins(cfg config, home string, allowRemovals bool) erro
 	return nil
 }
 
+// syncAgyPlugins applies the current plan and keeps the record to what is
+// installed. Removals are skipped when the caller declined them.
+func syncAgyPlugins(cfg config, home string, allowRemovals bool) error {
+	plan, err := planAgyPlugins(cfg, home)
+	if err != nil {
+		return err
+	}
+	if len(plan.Conflicts) > 0 {
+		return fmt.Errorf("agy plugins: %s", strings.Join(plan.Conflicts, "; "))
+	}
+	record, err := readAgyPluginRecord(home)
+	if err != nil {
+		return err
+	}
+	removePlugins := allowRemovals && len(plan.Remove) > 0
+	if len(plan.Add) > 0 || removePlugins {
+		run, err := nativePluginRunner(cfg, home, agentAgy, filepath.Join(agyConfigDir(home), "config.json"))
+		if err != nil {
+			return err
+		}
+		for _, p := range plan.Add {
+			checkout := filepath.Join(externalCacheDir(home), p.Source)
+			if _, owned := record[p.Name]; !owned {
+				// Claim the name before installing, so a run cut short after
+				// the install still owns the plugin and the next sync
+				// installs it again over its unknown ("") commit.
+				record[p.Name] = ""
+				if err := writeAgyPluginRecord(home, record); err != nil {
+					return err
+				}
+			}
+			if err := run("install", checkout); err != nil {
+				return err
+			}
+			if !hasDir(agyPluginDir(home, p.Name)) {
+				return fmt.Errorf("agy plugins: agy plugin install %s did not install %s into %s", checkout, p.Name, agyPluginDir(home, p.Name))
+			}
+			record[p.Name] = externalSkillCommitFull(checkout)
+			if err := writeAgyPluginRecord(home, record); err != nil {
+				return err
+			}
+		}
+		if removePlugins {
+			for _, name := range plan.Remove {
+				if err := run("uninstall", name); err != nil {
+					return err
+				}
+				delete(record, name)
+				if err := writeAgyPluginRecord(home, record); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	// Forget plugins that are gone from Antigravity and no longer wanted, so a
+	// later install of the same name by hand is never taken for tackroom's.
+	wanted := map[string]bool{}
+	plugins, _ := nativePluginSources(cfg, home, agentAgy)
+	for _, p := range plugins {
+		wanted[p.Name] = true
+	}
+	forgot := false
+	for name := range record {
+		if !wanted[name] && !hasDir(agyPluginDir(home, name)) {
+			delete(record, name)
+			forgot = true
+		}
+	}
+	if forgot {
+		return writeAgyPluginRecord(home, record)
+	}
+	return nil
+}
+
 func applyNativePluginSync(reports []agentReport, cfg config, home string) error {
 	for _, report := range reports {
 		if !report.Detected {
 			continue
 		}
-		if normalizeAgentName(report.Name) != agentClaudeCode || len(report.AddsPlugin)+len(report.RemovesPlugin) == 0 {
-			continue
+		allowRemovals := len(report.RemovesPlugin) > 0
+		var err error
+		switch normalizeAgentName(report.Name) {
+		case agentClaudeCode:
+			if len(report.AddsPlugin)+len(report.RemovesPlugin) == 0 {
+				continue
+			}
+			err = syncClaudeExternalPlugins(cfg, home, allowRemovals)
+		case agentAgy:
+			// Always: it also forgets plugins that are gone from Antigravity.
+			err = syncAgyPlugins(cfg, home, allowRemovals)
 		}
-		if err := syncClaudeExternalPlugins(cfg, home, len(report.RemovesPlugin) > 0); err != nil {
+		if err != nil {
 			return err
 		}
 	}

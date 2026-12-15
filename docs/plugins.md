@@ -1,6 +1,6 @@
 # Plugins
 
-tackroom handles three kinds of plugin: Claude Code plugins, which keep their native layout and load in place from your config root; agent-plugins-spec sources, whose skills and MCP servers sync like any other source's or reach Codex as a native plugin; and plugins on GitHub that Claude Code installs natively from a pinned external source. Its own sync and jobs panel ships as a Claude Code plugin, a Pi package and a bb plugin. Use this page to add any of them, or to get that panel.
+tackroom handles three kinds of plugin: Claude Code plugins, which keep their native layout and load in place from your config root; agent-plugins-spec sources, whose skills and MCP servers sync like any other source's or reach Codex as a native plugin; and plugins on GitHub that Claude Code and Antigravity install natively from a pinned external source. Its own sync and jobs panel ships as a Claude Code plugin, a Pi package and a bb plugin. Use this page to add any of them, or to get that panel.
 
 ```bash
 tackroom sync        # registers the marketplace and enables its plugins
@@ -99,7 +99,7 @@ tackroom status      # plugins (1)   acme@tackroom
 
 ## Install a plugin from GitHub
 
-A plugin that ships for Claude Code from its own GitHub repo carries more than skills, such as subagents and commands, and only a native install brings those. Add it as an external source with `plugin: true`, and `sync` installs it as a Claude Code plugin through `claude plugin` ([Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference), [plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces)). Such a source needs no `skills/` folder. [egm](https://github.com/google/elephant-goldfish-model), the Elephant-Goldfish Model, is one; it brings 9 skills and 10 review subagents:
+A plugin that ships for several harnesses from its own GitHub repo carries more than skills, such as subagents and commands, and only a native install brings those. Add it as an external source with `plugin: true`, and `sync` installs it as a plugin in Claude Code and Antigravity through their own CLIs ([Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference), [plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces)). Such a source needs no `skills/` folder. [egm](https://github.com/google/elephant-goldfish-model), the Elephant-Goldfish Model, is one; it brings 9 skills and 10 review subagents:
 
 ```yaml
 external_skills:
@@ -109,30 +109,27 @@ external_skills:
     plugin: true
 ```
 
-The source is cloned into `~/.agents/external/<name>`, pinned in `tackroom.lock`, and passes the 72 hour cooldown and the audit gate like any external source ([skills.md](skills.md#the-72-hour-cooldown)). Nothing is installed while the pin is in cooldown or blocked; `tackroom status` shows why. Once it is pinned, when the checkout has `.claude-plugin/plugin.json` and the source keeps the default skill layout (no `skills:`, `skill_dir:` or `skill_dirs:`, because a plugin carries all of its `skills/` folder), `sync`:
+The source is cloned into `~/.agents/external/<name>`, pinned in `tackroom.lock`, and passes the 72 hour cooldown and the audit gate like any external source ([skills.md](skills.md#the-72-hour-cooldown)). Nothing is installed while the pin is in cooldown or blocked; `tackroom status` shows why. Once it is pinned, and when the source keeps the default skill layout (no `skills:`, `skill_dir:` or `skill_dirs:`, because a plugin carries all of its `skills/` folder), `sync` installs that commit:
 
-- writes `~/.agents/external/.claude-plugin/marketplace.json`, a directory marketplace named `tackroom-external` with one entry per plugin;
-- runs `claude plugin marketplace add ~/.agents/external` once;
-- runs `claude plugin install <name>@tackroom-external`.
+- **Claude Code**, when the checkout has `.claude-plugin/plugin.json`. `sync` writes `~/.agents/external/.claude-plugin/marketplace.json`, a directory marketplace named `tackroom-external` with one entry per plugin, runs `claude plugin marketplace add ~/.agents/external` once, then `claude plugin install <name>@tackroom-external`. Claude Code reads the plugin in place from the checkout, so a moved pin (`tackroom skill update egm`) is live in its next session without another install.
+- **Antigravity**, when the checkout has a `plugin.json` at its root, in `.antigravity-plugin/` or `.gemini-plugin/`, or a Claude Code `.claude-plugin/plugin.json`, which `agy` converts. `sync` runs `agy plugin install ~/.agents/external/<name>`. Antigravity copies the plugin into `~/.gemini/config/plugins/<plugin>`, so `sync` installs it again when the pin moves. `~/.local/state/tackroom/agy-plugins.json` records the plugins tackroom installed and the commit of each.
 
-Claude Code reads the plugin in place from the checkout, so a moved pin (`tackroom skill update egm`) is live in its next session without another install.
+Those two harnesses get the source's skills from the plugin, so `sync` links none of them there. Every other harness, Codex included, gets the skills as links, as without `plugin: true`. `exclude_agents` keeps both the plugin and the skills away from a harness, and `mcp: true` still registers the stdio servers of an agent-plugins-spec `mcp.json` as described above.
 
-Claude Code gets the source's skills from the plugin, so `sync` links none of them there. Every other harness, Codex included, gets the skills as links, as without `plugin: true`. `exclude_agents: [claude]` keeps both the plugin and the skills away from Claude Code, and `mcp: true` still registers the stdio servers of an agent-plugins-spec `mcp.json` as described above.
-
-The audit names the source `plugin:<name>`. Besides the skills it scans what a Claude Code plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `output-styles/`, `bin/`, `.mcp.json` and `.lsp.json`. A source pinned before it got `plugin: true` is scanned again, and an unaccepted critical finding keeps the plugin from installing; its skills stay linked.
+The audit names the source `plugin:<name>`. Besides the skills it scans what a native plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `rules/`, `output-styles/`, `bin/`, `.mcp.json` and `.lsp.json`. A source pinned before it got `plugin: true` is scanned again, and an unaccepted critical finding keeps the plugin from installing; its skills stay linked.
 
 ```bash
-tackroom status      # plugins (1)   egm@tackroom-external
+tackroom status      # claude: plugins (1) egm@tackroom-external   agy: plugins (1) egm
 ```
 
-- **Turn one off.** Run `claude plugin disable egm@tackroom-external`. `sync` leaves it alone and `status` lists it as `plugins off`; Claude Code then has none of the source's skills. To stop installing it, add `claude` to `exclude_agents`, or remove `plugin: true`.
-- **Remove one.** Deleting the source, removing `plugin: true` or excluding `claude` makes the next `sync` run `claude plugin uninstall`, and `claude plugin marketplace remove tackroom-external` with the last plugin. The generated `marketplace.json` goes too. Only plugins ending in `@tackroom-external` are touched; plugins from other marketplaces never are. A removal you decline at the prompt leaves the plugin installed and keeps its marketplace entry.
+- **Turn one off.** Run `claude plugin disable egm@tackroom-external` or `agy plugin disable egm`. `sync` leaves it alone and `status` lists it as `plugins off`; that harness then has none of the source's skills. To stop installing it, add the harness to `exclude_agents`, or remove `plugin: true`.
+- **Remove one.** Deleting the source, removing `plugin: true` or excluding the harness makes the next `sync` run `claude plugin uninstall`, plus `claude plugin marketplace remove tackroom-external` with the last plugin, or `agy plugin uninstall`. Only plugins ending in `@tackroom-external`, and Antigravity plugins in tackroom's record, are touched. A Claude Code removal you decline at the prompt leaves the plugin installed and keeps its marketplace entry.
 - **Uninstalled by hand.** A plugin you uninstall comes back on the next `sync`, because the config declares it. Turn it off instead.
-- **A `tackroom-external` marketplace from another source.** Reported as a conflict, and nothing is written for plugins.
-- **Same plugin name in two sources.** Neither is installed, with a warning.
-- **Failures.** If `claude` is not on `PATH` or a `claude plugin` call fails, `sync` reports an error for these plugins; the other surfaces of that sync still apply. `status`, `sync --dry-run`, `doctor` and the views never run `claude` for them: they read `~/.claude/plugins/known_marketplaces.json`, `~/.claude/plugins/installed_plugins.json` and `~/.claude/settings.json`.
+- **Already installed.** An Antigravity plugin of the same name that tackroom did not install is a conflict, and `sync` leaves Antigravity alone until you run `agy plugin uninstall <plugin>` or exclude `agy`. A `tackroom-external` marketplace from another source is a conflict in Claude Code.
+- **Same plugin name in two sources.** Neither is installed into that harness, with a warning.
+- **Failures.** If `claude` or `agy` is not on `PATH` or a call fails, `sync` reports an error for that harness's plugins; the other surfaces of that sync still apply. `status`, `sync --dry-run`, `doctor` and the views never run `claude` or `agy` for these plugins. They read Claude Code's `~/.claude/plugins/known_marketplaces.json`, `installed_plugins.json` and `~/.claude/settings.json`, and Antigravity's `~/.gemini/config/config.json`, `~/.gemini/config/plugins/` and tackroom's record.
 
-`sync` backs up `~/.claude/settings.json` before the first `claude` call of a run, and runs `claude` with `HOME` set to the home tackroom manages and without `CLAUDE_CONFIG_DIR`. Tested with Claude Code 2.1.347; tackroom does not check the version.
+`sync` backs up `~/.claude/settings.json` or `~/.gemini/config/config.json` before the first CLI call of a run, and runs the CLI with `HOME` set to the home tackroom manages and without `CLAUDE_CONFIG_DIR`. Tested with Claude Code 2.1.347 and agy 1.5.30; tackroom does not check versions.
 
 ## tackroom in Claude Code and Pi
 

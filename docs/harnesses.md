@@ -24,7 +24,7 @@ tackroom sync --agents codex,gemini   # limit a run to some harnesses, by key
 | GitHub Copilot CLI | ✓ | ✓ | ~ | ✓ | - | ✓ | - |
 | Grok Build | ✓ | ✓ | ✓ | ✓ | - | ✓ | - |
 | DeepSeek Harness | ✓ | - | ~ | - | - | ✓ | - |
-| Antigravity | ✓ | ✓ | ~ | ✓ | - | ✓ | - |
+| Antigravity | ✓ | ✓ | ~ | ✓ | ~ | ✓ | - |
 | Kimi Code | ✓ | ✓ | ~ | ✓ | - | - | - |
 | Amp | ✓ | - | ~ | - | - | ✓ | - |
 
@@ -36,10 +36,11 @@ What each `~` means:
 - **MCP.** Stdio servers only. Remote servers (`mcp add --url`) reach the seven harnesses marked `✓`: Claude Code, Codex, Pi, Cursor, Devin, Gemini CLI and Grok Build. See [mcp.md](mcp.md).
 - **Hooks, OMP and Pi.** Only `SessionStart` and `SessionEnd` map. Other events are reported as unsupported. See [hooks.md](hooks.md#which-harnesses-run-hooks).
 - **Plugins, Codex.** Only agent-plugins-spec sources with `mcp: true`, installed through `codex plugin add` ([plugins.md](plugins.md#codex-plugins)). Codex has no plugin layout for your own plugins in the config root.
+- **Plugins, Antigravity.** Only external sources with `plugin: true`, installed through `agy plugin install` ([plugins.md](plugins.md#install-a-plugin-from-github)). Antigravity has no plugin layout for your own plugins in the config root.
 
 What the Plugins and Settings columns mean:
 
-- **Plugins** is `✓` where tackroom registers a harness's own plugin format, which is Claude Code ([plugins.md](plugins.md)). Claude Code also installs plugins from GitHub, external sources with `plugin: true`, by running [`claude plugin`](https://code.claude.com/docs/en/plugins-reference), tested with Claude Code 2.1.347 ([plugins.md](plugins.md#install-a-plugin-from-github)). Codex is `~`: tackroom installs agent-plugins-spec sources with `mcp: true` as native plugins by running `codex plugin`, tested with codex-cli 0.159.2.
+- **Plugins** is `✓` where tackroom registers a harness's own plugin format, which is Claude Code ([plugins.md](plugins.md)). Claude Code also installs plugins from GitHub, external sources with `plugin: true`, by running [`claude plugin`](https://code.claude.com/docs/en/plugins-reference), tested with Claude Code 2.1.347 ([plugins.md](plugins.md#install-a-plugin-from-github)). Codex is `~`: tackroom installs agent-plugins-spec sources with `mcp: true` as native plugins by running `codex plugin`, tested with codex-cli 0.159.2. Antigravity is `~`: tackroom installs sources with `plugin: true` by running `agy plugin`, tested with agy 1.5.30.
 - **Plugins elsewhere.** In every other harness, skills and, with `mcp: true`, MCP servers from an agent-plugins-spec source arrive through the Skills and MCP columns, and so do the skills of a source with `plugin: true`.
 - **Settings** means a `settings:` block under the agent entry is written into the harness's own settings file ([setup.md](setup.md#per-harness-settings)). Supported: Claude Code, Codex, Pi and OMP; the files are in the table below. Other harnesses report `settings unsupported` and ignore the block.
 
@@ -134,6 +135,8 @@ MCP servers are written as `tackroom-mcp-<name>` rows in `~/.dsh/cordis.patch.ym
 ### Antigravity
 
 Skills go to `~/.gemini/config/skills`, roles to `~/.gemini/config/agents/<name>.md`, MCP servers to `~/.gemini/config/mcp_config.json`, and hooks to `~/.gemini/config/hooks.json`. Both Antigravity App (2.0) and Antigravity CLI (`agy`) read `~/.gemini/config/`, while Gemini CLI reads none of those files. Only stdio MCP servers are written, and hooks cover `SessionStart`, `Stop`, `PreToolUse` and `PostToolUse`. It shares `~/.gemini/GEMINI.md` with Gemini CLI. `tackroom doctor` warns if any skill appears in more than one global root loaded by `agy` (`~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`).
+
+An external source with `plugin: true` is installed with `agy plugin install` into `~/.gemini/config/plugins/<plugin>`, subagents included, and gets no skill links here ([plugins.md](plugins.md#install-a-plugin-from-github)).
 
 A config written before tackroom 3.4 keeps `skill_root: ~/.gemini/antigravity-cli/skills` for `agy` and has no `agent_root`, so it gets no roles. Run `tackroom setup` again to add `agent_root: ~/.gemini/config/agents`, or add the line yourself; `setup` leaves the `skill_root` you have.
 
