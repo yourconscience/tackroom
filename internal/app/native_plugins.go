@@ -277,6 +277,9 @@ func readAgyPluginRecord(home string) (map[string]string, error) {
 	if err := readJSONFile(path, &record); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("parse %s: %w (fix it, or delete it to stop tracking Antigravity plugins tackroom installed)", path, err)
 	}
+	if record == nil { // the file holds null
+		record = map[string]string{}
+	}
 	return record, nil
 }
 
@@ -558,6 +561,15 @@ func syncAgyPlugins(cfg config, home string, allowRemovals bool) error {
 		}
 		for _, p := range plan.Add {
 			checkout := filepath.Join(externalCacheDir(home), p.Source)
+			if _, owned := record[p.Name]; !owned {
+				// Claim the name before installing, so a run cut short after
+				// the install still owns the plugin and the next sync
+				// installs it again over its unknown ("") commit.
+				record[p.Name] = ""
+				if err := writeAgyPluginRecord(home, record); err != nil {
+					return err
+				}
+			}
 			if err := run("install", checkout); err != nil {
 				return err
 			}

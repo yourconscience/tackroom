@@ -225,7 +225,7 @@ func injectPluginMCPServersMode(cfg *config, home string, createDataDir bool) {
 	for _, agentName := range []string{agentClaudeCode, agentAgy} {
 		_, duplicates := nativePluginSources(*cfg, home, agentName)
 		for _, d := range duplicates {
-			fmt.Fprintf(os.Stderr, "warning: plugin name declared by several sources: %s; none is installed into %s\n", d, agentName)
+			fmt.Fprintf(os.Stderr, "warning: plugin name declared by several sources: %s; none is installed into %s\n", d, harnessDisplayName(agentName))
 		}
 	}
 
