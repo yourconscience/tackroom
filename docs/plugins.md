@@ -1,6 +1,6 @@
 # Plugins
 
-tackroom handles two kinds of plugin: Claude Code plugins, which keep their native layout and load in place from your config root, and agent-plugins-spec sources, whose skills and MCP servers sync like any other source's or reach Codex as a native plugin. Its own sync and jobs panel ships as a Claude Code plugin and a Pi package. Use this page to add either kind, or to get that panel.
+tackroom handles two kinds of plugin: Claude Code plugins, which keep their native layout and load in place from your config root, and agent-plugins-spec sources, whose skills and MCP servers sync like any other source's or reach Codex as a native plugin. Its own sync and jobs panel ships as a Claude Code plugin, a Pi package and a bb plugin. Use this page to add either kind, or to get that panel.
 
 ```bash
 tackroom sync        # registers the marketplace and enables its plugins
@@ -123,3 +123,29 @@ With tackroom 2.6 or newer the pane also syncs and edits, as the [Herdr panel](t
 ### Pi
 
 `/tackroom` lists the jobs with the sync status in the title; picking one shows its details and the same actions. Pi uses `tackroom` from the `PATH` and follows `$TACKROOM_HOME`.
+
+## tackroom in bb
+
+[bb](https://getbb.app) can show tackroom as a tab in the side panel of every thread, from the bb plugin in the [`bb/`](https://github.com/yourconscience/tackroom/tree/main/bb) folder of the repository. It needs tackroom 3.3 or newer, for `tackroom dash --json`. From a checkout:
+
+```bash
+cd bb
+npm install
+bb plugin install .
+bb plugin list       # tackroom@0.1.0  running
+```
+
+bb registers the folder in place and builds it; after a pull, run `bb plugin install .` there again. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` on the machine bb's server runs on, with that machine's `PATH`, never in the browser, and draws the same documents as the other panels:
+
+- **Answer.** The dash's headline and the sentences under it from `tackroom dash --json`, when it was checked, a refresh button and the counts of skills, roles, MCP servers, hooks and crons.
+- **Harnesses.** How many are in sync, and a row for each one that needs a sync or is broken.
+- **Sync.** The Sync button on the Harnesses heading shows the plan of `tackroom sync --dry-run --json` in the tab: each change once with the harnesses it touches, and in red what the sync removes or overwrites. It applies that plan alone with `tackroom sync --plan-digest`; when the plan or the config changed since it loaded, nothing is applied and the tab shows the refusal.
+- **Machines.** With more than one machine in `crons.hosts`, each one's health and summary.
+- **Crons.** Every job from `tackroom cron collect`, failing ones first. At least five rows show, and always every job that fails or whose last run failed; bb's "more" row opens the rest. A job opens into its details, with Run now and Pause, or Resume when it is paused, on launchd jobs, through `tackroom cron run|pause|resume`.
+
+The tab loads when it shows, and again after a sync or an action. A load under a minute old is reused, so moving between threads does not probe every host again; the refresh button always loads anew. Two settings match the Claude Code plugin's options: `tackroom`, the program to run, and `config`, the full path of a config file other than the default.
+
+```bash
+bb plugin config tackroom set tackroom /usr/local/bin/tackroom
+bb plugin config tackroom set config /path/to/tackroom.yaml
+```
