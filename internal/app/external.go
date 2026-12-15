@@ -1109,7 +1109,7 @@ func externalSkillCommit(cachePath string) string {
 // skill location, so a missing or empty skills/ directory is not an error (the
 // source may only provide MCP servers or other plugin parts).
 func isPluginRelaxedSource(src externalSkillSource, cachePath string) bool {
-	if !hasPluginManifest(cachePath) && !(src.Plugin && hasNativePluginManifest(cachePath)) {
+	if !hasPluginManifest(cachePath) && (!src.Plugin || !hasNativePluginManifest(cachePath)) {
 		return false
 	}
 	return src.SkillDir == "skills" && len(src.SkillDirs) == 0
