@@ -209,22 +209,34 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   // The jobs of the last collect. An action runs only on one of them, as the
-  // dash runs a job only while it is still in the last scan.
+  // dash runs a job only while it is still in the last scan. Only a collect
+  // of the current generation sets them: one that started before an action
+  // must not bring back the verbs from before it.
   let scanned: Job[] = [];
 
-  async function readJobs() {
-    const ran = await tackroom(["cron", "collect"], 240_000);
-    if (ran.exitCode !== 0) throw new Error(lastLine(ran));
-    const collected = z
-      .object({ jobs: z.array(collectedJobSchema).nullish() })
-      .parse(JSON.parse(ran.stdout));
-    scanned = (collected.jobs ?? []).map(toJob);
+  async function readJobs(started: number) {
+    try {
+      const ran = await tackroom(["cron", "collect"], 240_000);
+      if (ran.exitCode !== 0) throw new Error(lastLine(ran));
+      const collected = z
+        .object({ jobs: z.array(collectedJobSchema).nullish() })
+        .parse(JSON.parse(ran.stdout));
+      const jobs = (collected.jobs ?? []).map(toJob);
+      if (generation === started) scanned = jobs;
 
-    return scanned;
+      return jobs;
+    } catch (error) {
+      // The tab shows no jobs then, so none takes an action.
+      if (generation === started) scanned = [];
+      throw error;
+    }
   }
 
-  async function load(): Promise<Overview> {
-    const [dash, jobs] = await Promise.allSettled([readDash(), readJobs()]);
+  async function load(started: number): Promise<Overview> {
+    const [dash, jobs] = await Promise.allSettled([
+      readDash(),
+      readJobs(started),
+    ]);
 
     return {
       dash: dash.status === "fulfilled" ? dash.value : null,
@@ -248,7 +260,7 @@ export default async function plugin(bb: BbPluginApi) {
       return Promise.resolve(cached.value);
     if (running) return running;
     const started = generation;
-    const promise = load()
+    const promise = load(started)
       .then((value) => {
         if (generation === started) cached = { at: Date.now(), value };
 

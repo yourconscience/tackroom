@@ -275,7 +275,7 @@ function ReviewCard({
         <Button
           size="sm"
           variant="outline"
-          disabled={busy === "sync"}
+          disabled={busy !== ""}
           onClick={onCancel}
         >
           {canApply ? "Cancel" : "Close"}
@@ -342,14 +342,21 @@ function Harnesses({
           trailing={<Tag tone="warn">needs sync</Tag>}
         />
       ))}
-      <InfoListRow
-        leading={<Status health="ok" />}
-        name={
-          waiting === 0
-            ? `All ${plural(harnesses.synced, "harness", "harnesses")} in sync`
-            : `${harnesses.synced} in sync`
-        }
-      />
+      {harnesses.synced + waiting === 0 ? (
+        <InfoListRow
+          leading={<Status health="idle" />}
+          name="No harnesses found"
+        />
+      ) : (
+        <InfoListRow
+          leading={<Status health="ok" />}
+          name={
+            waiting === 0
+              ? `All ${plural(harnesses.synced, "harness", "harnesses")} in sync`
+              : `${harnesses.synced} in sync`
+          }
+        />
+      )}
     </InfoSection>
   );
 }
