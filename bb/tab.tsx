@@ -129,6 +129,20 @@ function Note({ children, tone }: { children: ReactNode; tone?: string }) {
   );
 }
 
+// Text at a row's trailing edge: inline, since the row may be a button.
+function Tag({ children, tone }: { children: ReactNode; tone?: string }) {
+  return (
+    <span
+      className={cn(
+        "whitespace-nowrap text-xs",
+        tone ? TEXT_TONE[tone] : "text-muted-foreground",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 function Header({
   dash,
   error,
@@ -313,7 +327,7 @@ function Harnesses({
           key={`broken:${name}`}
           leading={<Status health="fail" />}
           name={name}
-          trailing={<Note tone="fail">conflict or unreadable config</Note>}
+          trailing={<Tag tone="fail">conflict or unreadable config</Tag>}
         />
       ))}
       {harnesses.needs_sync.map((name) => (
@@ -321,7 +335,7 @@ function Harnesses({
           key={`sync:${name}`}
           leading={<Status health="warn" />}
           name={name}
-          trailing={<Note tone="warn">needs sync</Note>}
+          trailing={<Tag tone="warn">needs sync</Tag>}
         />
       ))}
       <InfoListRow
@@ -345,9 +359,9 @@ function Machines({ machines }: { machines: Dash["machines"] }) {
             leading={<Status health={machine.health} />}
             name={hostName(machine.host)}
             trailing={
-              <Note tone={machine.health}>
+              <Tag tone={machine.health}>
                 {MACHINE[machine.health] ?? machine.health}
-              </Note>
+              </Tag>
             }
           />
           <div className="pb-1 pl-5">
@@ -469,9 +483,9 @@ function Crons({
                 name={job.name}
                 context={hostName(job.host)}
                 trailing={
-                  <Note>
+                  <Tag>
                     {job.health === "paused" ? "paused" : ago(job.lastRun, now)}
-                  </Note>
+                  </Tag>
                 }
                 onSelect={() => setOpen(open === key ? "" : key)}
               />
