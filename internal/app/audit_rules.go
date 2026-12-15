@@ -594,7 +594,7 @@ func externalSourceItem(src externalSkillSource, home string) auditItem {
 	name := sourceName(src)
 	cachePath := filepath.Join(externalCacheDir(home), name)
 	kind := "skill"
-	if hasPluginManifest(cachePath) {
+	if hasPluginManifest(cachePath) || src.Plugin {
 		kind = "plugin"
 	}
 	item := auditItem{Kind: kind, Name: name, External: true}
@@ -614,6 +614,20 @@ func externalSourceItem(src externalSkillSource, home string) auditItem {
 		// Codex loads more of a plugin than the stdio servers tackroom writes:
 		// every MCP transport, its own manifest overlay and hooks.
 		for _, rel := range []string{"mcp.json", "plugin.json", ".codex-plugin/plugin.json", "hooks/hooks.json"} {
+			if data, err := os.ReadFile(filepath.Join(cachePath, filepath.FromSlash(rel))); err == nil && len(data) <= skillAuditMaxFileSize && utf8.Valid(data) {
+				item.Findings = append(item.Findings, scanText(rel, string(data))...)
+			}
+		}
+	}
+	if src.Plugin {
+		// Claude Code loads more of a native plugin: subagents, commands,
+		// hooks, bin/ tools and its MCP file.
+		for _, rel := range []string{".claude-plugin", "agents", "commands", "hooks", "bin"} {
+			if dir := filepath.Join(cachePath, rel); hasDir(dir) {
+				item.Findings = append(item.Findings, scanTree(dir, cachePath)...)
+			}
+		}
+		for _, rel := range []string{".mcp.json", ".claude-plugin/plugin.json"} {
 			if data, err := os.ReadFile(filepath.Join(cachePath, filepath.FromSlash(rel))); err == nil && len(data) <= skillAuditMaxFileSize && utf8.Valid(data) {
 				item.Findings = append(item.Findings, scanText(rel, string(data))...)
 			}

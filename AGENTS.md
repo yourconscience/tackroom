@@ -13,7 +13,7 @@ Never restore project-directory config discovery or make the public checkout the
 # Architecture invariants
 
 - tackroom syncs exactly five surfaces: skills, MCP servers, hooks, agent roles, and plugins. Alongside the five surfaces, tackroom also manages root instruction files, Pi packages and the settings keys a user declares per harness.
-- Plugins follow the agent-plugins-spec v1.0.0 format. For harnesses with native plugin systems (Codex), tackroom projects spec-format plugins into the native format. Claude Code plugins stay in Claude's native layout: the config root's `.claude-plugin/marketplace.json` is registered as a directory marketplace and its relative-path plugins are enabled in `~/.claude/settings.json`.
+- Plugins follow the agent-plugins-spec v1.0.0 format. For harnesses with native plugin systems (Codex), tackroom projects spec-format plugins into the native format. Claude Code plugins stay in Claude's native layout: the config root's `.claude-plugin/marketplace.json` is registered as a directory marketplace and its relative-path plugins are enabled in `~/.claude/settings.json`. An external source with `plugin: true` is installed natively in Claude Code from its pinned checkout through `claude plugin`.
 - `setup` owns first-run scaffolding, harness detection, optional copy/convert import, and the first sync. There is no separate `init` command.
 - tackroom runs no memory system. A memory file reaches harnesses only as a file listed under `instructions:`; capture tools stay separate and are registered as ordinary hooks.
 - Native import is copy-only. Never move or delete the source content.
