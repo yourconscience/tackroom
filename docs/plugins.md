@@ -1,6 +1,6 @@
 # Plugins
 
-tackroom handles two kinds of plugin: Claude Code plugins, which keep their native layout and load in place from your config root, and agent-plugins-spec sources, whose skills and MCP servers sync like any other source's or reach Codex as a native plugin. Its own sync and jobs panel ships as a Claude Code plugin, a Pi package and a bb plugin. Use this page to add either kind, or to get that panel.
+tackroom handles three kinds of plugin: Claude Code plugins, which keep their native layout and load in place from your config root; agent-plugins-spec sources, whose skills and MCP servers sync like any other source's or reach Codex as a native plugin; and plugins on GitHub that Claude Code installs natively from a pinned external source. Its own sync and jobs panel ships as a Claude Code plugin, a Pi package and a bb plugin. Use this page to add any of them, or to get that panel.
 
 ```bash
 tackroom sync        # registers the marketplace and enables its plugins
@@ -30,7 +30,7 @@ What `sync` leaves alone or cleans up:
 
 - A plugin you turn off in `/plugin` stays off, also across a marketplace rename.
 - An entry with `defaultEnabled: false`, in the marketplace or in the plugin's own `.claude-plugin/plugin.json`, is left for you to enable. `status` lists it as `plugins off`.
-- An entry whose `source` is the config root itself (`"."`) or lives elsewhere, such as a GitHub repo, is skipped.
+- An entry whose `source` is the config root itself (`"."`) or lives elsewhere, such as a GitHub repo, is skipped. To install a plugin from GitHub, declare it as an external source with `plugin: true` ([below](#install-a-plugin-from-github)).
 - A bare plugin name resolves under `metadata.pluginRoot`.
 - Enable keys for plugins the marketplace no longer lists are removed, and deleting the marketplace file removes the registration.
 - A marketplace name already registered with another source, or a malformed `marketplace.json` or settings key, is reported as a conflict and nothing is written.
@@ -96,6 +96,43 @@ tackroom status      # plugins (1)   acme@tackroom
 - **Failures.** If `codex` is not on `PATH` or a `codex plugin` call fails, `sync` reports an error for the Codex plugin surface; the other surfaces of that sync still apply. `status`, `sync --dry-run`, `doctor` and the views never run `codex`: they read `~/.codex/config.toml`, the generated marketplace and Codex's plugin cache.
 
 `sync` backs up `~/.codex/config.toml` before the first `codex` call of a run, and runs `codex` with `CODEX_HOME` set to `~/.codex`. Tested with codex-cli 0.159.2; tackroom does not check the version. Whether a Codex session loads the plugin's skills and tools is Codex's behavior, not checked by `sync`.
+
+## Install a plugin from GitHub
+
+A plugin that ships for Claude Code from its own GitHub repo carries more than skills, such as subagents and commands, and only a native install brings those. Add it as an external source with `plugin: true`, and `sync` installs it as a Claude Code plugin through `claude plugin` ([Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference), [plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces)). Such a source needs no `skills/` folder. [egm](https://github.com/google/elephant-goldfish-model), the Elephant-Goldfish Model, is one; it brings 9 skills and 10 review subagents:
+
+```yaml
+external_skills:
+  - name: egm
+    url: https://github.com/google/elephant-goldfish-model
+    branch: main
+    plugin: true
+```
+
+The source is cloned into `~/.agents/external/<name>`, pinned in `tackroom.lock`, and passes the 72 hour cooldown and the audit gate like any external source ([skills.md](skills.md#the-72-hour-cooldown)). Nothing is installed while the pin is in cooldown or blocked; `tackroom status` shows why. Once it is pinned, when the checkout has `.claude-plugin/plugin.json` and the source keeps the default skill layout (no `skills:`, `skill_dir:` or `skill_dirs:`, because a plugin carries all of its `skills/` folder), `sync`:
+
+- writes `~/.agents/external/.claude-plugin/marketplace.json`, a directory marketplace named `tackroom-external` with one entry per plugin;
+- runs `claude plugin marketplace add ~/.agents/external` once;
+- runs `claude plugin install <name>@tackroom-external`.
+
+Claude Code reads the plugin in place from the checkout, so a moved pin (`tackroom skill update egm`) is live in its next session without another install.
+
+Claude Code gets the source's skills from the plugin, so `sync` links none of them there. Every other harness, Codex included, gets the skills as links, as without `plugin: true`. `exclude_agents: [claude]` keeps both the plugin and the skills away from Claude Code, and `mcp: true` still registers the stdio servers of an agent-plugins-spec `mcp.json` as described above.
+
+The audit names the source `plugin:<name>`. Besides the skills it scans what a Claude Code plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `output-styles/`, `bin/`, `.mcp.json` and `.lsp.json`. A source pinned before it got `plugin: true` is scanned again, and an unaccepted critical finding keeps the plugin from installing; its skills stay linked.
+
+```bash
+tackroom status      # plugins (1)   egm@tackroom-external
+```
+
+- **Turn one off.** Run `claude plugin disable egm@tackroom-external`. `sync` leaves it alone and `status` lists it as `plugins off`; Claude Code then has none of the source's skills. To stop installing it, add `claude` to `exclude_agents`, or remove `plugin: true`.
+- **Remove one.** Deleting the source, removing `plugin: true` or excluding `claude` makes the next `sync` run `claude plugin uninstall`, and `claude plugin marketplace remove tackroom-external` with the last plugin. The generated `marketplace.json` goes too. Only plugins ending in `@tackroom-external` are touched; plugins from other marketplaces never are. A removal you decline at the prompt leaves the plugin installed and keeps its marketplace entry.
+- **Uninstalled by hand.** A plugin you uninstall comes back on the next `sync`, because the config declares it. Turn it off instead.
+- **A `tackroom-external` marketplace from another source.** Reported as a conflict, and nothing is written for plugins.
+- **Same plugin name in two sources.** Neither is installed, with a warning.
+- **Failures.** If `claude` is not on `PATH` or a `claude plugin` call fails, `sync` reports an error for these plugins; the other surfaces of that sync still apply. `status`, `sync --dry-run`, `doctor` and the views never run `claude` for them: they read `~/.claude/plugins/known_marketplaces.json`, `~/.claude/plugins/installed_plugins.json` and `~/.claude/settings.json`.
+
+`sync` backs up `~/.claude/settings.json` before the first `claude` call of a run, and runs `claude` with `HOME` set to the home tackroom manages and without `CLAUDE_CONFIG_DIR`. Tested with Claude Code 2.1.347; tackroom does not check the version.
 
 ## tackroom in Claude Code and Pi
 

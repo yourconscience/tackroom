@@ -365,6 +365,9 @@ func runSync(opts runOptions) error {
 	if err := applyCodexPluginSync(reports, inspectCfg, home); err != nil {
 		return err
 	}
+	if err := applyNativePluginSync(reports, inspectCfg, home); err != nil {
+		return err
+	}
 
 	repoReport, err = inspectRepoLink(repoRoot, home)
 	if err != nil {
@@ -729,7 +732,7 @@ func heldSources(sources []externalSkillSource, gated map[string]gatedItem, repo
 // narrowed to what that commit still has, it keeps its skill links, copies and
 // MCP servers. A materialized source on any other commit keeps its committed
 // copies and its agent exclusions, but nothing is read from the checkout, which
-// may hold content the gate rejected: no MCP server, no Codex plugin. Anything
+// may hold content the gate rejected: no MCP server, no native plugin. Anything
 // else delivers nothing (ok false).
 func heldSource(src externalSkillSource, lock lockFile, home string) (held externalSkillSource, atPin bool, ok bool) {
 	entry := previousLockEntry(lock, src)
@@ -737,9 +740,15 @@ func heldSource(src externalSkillSource, lock lockFile, home string) (held exter
 		return src, false, false
 	}
 	atPin = externalSkillCommitFull(filepath.Join(externalCacheDir(home), sourceName(src))) == entry.Commit
+	if atPin && src.Plugin {
+		// What a native plugin loads may hold a finding nobody accepted.
+		if _, blocked := auditBlock(externalSourceItem(src, home), lock); blocked {
+			src.Plugin = false
+		}
+	}
 	switch {
 	case src.Materialize && !atPin:
-		src.MCP = false
+		src.MCP, src.Plugin = false, false
 		return src, false, true
 	case src.Materialize:
 		return src, true, true

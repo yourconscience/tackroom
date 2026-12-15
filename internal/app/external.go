@@ -1104,11 +1104,12 @@ func externalSkillCommit(cachePath string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// isPluginRelaxedSource returns true when the source has a plugin.json and uses
-// the default skill location, so a missing or empty skills/ directory is not an
-// error (the source may only provide MCP servers).
+// isPluginRelaxedSource returns true when the source has a plugin.json, or sets
+// plugin: true and has a manifest a harness installs from, and uses the default
+// skill location, so a missing or empty skills/ directory is not an error (the
+// source may only provide MCP servers or other plugin parts).
 func isPluginRelaxedSource(src externalSkillSource, cachePath string) bool {
-	if !hasPluginManifest(cachePath) {
+	if !hasPluginManifest(cachePath) && (!src.Plugin || !hasNativePluginManifest(cachePath)) {
 		return false
 	}
 	return src.SkillDir == "skills" && len(src.SkillDirs) == 0
