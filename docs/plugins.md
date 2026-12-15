@@ -109,7 +109,7 @@ external_skills:
     plugin: true
 ```
 
-The source is cloned into `~/.agents/external/<name>`, pinned in `tackroom.lock`, and passes the 72 hour cooldown and the audit gate like any external source ([skills.md](skills.md#the-72-hour-cooldown)). Nothing is installed while the pin is in cooldown or blocked; `tackroom status` shows why. Once it is pinned, and when the checkout has `.claude-plugin/plugin.json`, `sync`:
+The source is cloned into `~/.agents/external/<name>`, pinned in `tackroom.lock`, and passes the 72 hour cooldown and the audit gate like any external source ([skills.md](skills.md#the-72-hour-cooldown)). Nothing is installed while the pin is in cooldown or blocked; `tackroom status` shows why. Once it is pinned, when the checkout has `.claude-plugin/plugin.json` and the source keeps the default skill layout (no `skills:`, `skill_dir:` or `skill_dirs:`, because a plugin carries all of its `skills/` folder), `sync`:
 
 - writes `~/.agents/external/.claude-plugin/marketplace.json`, a directory marketplace named `tackroom-external` with one entry per plugin;
 - runs `claude plugin marketplace add ~/.agents/external` once;

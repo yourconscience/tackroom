@@ -72,7 +72,8 @@ func isLocalSourceURL(url string) bool {
 
 // gateExternalSources decides, for every external source whose pin is new or
 // would change, whether sync may use it. A source already pinned in the lock is
-// gated here only when its checkout lacks a configured skill directory. The
+// gated here only when its checkout lacks a configured skill directory, or when
+// it sets plugin: true and its plugin files have an unaccepted critical finding. The
 // candidate content is the checkout under home's external cache, so a caller
 // staging a candidate passes the staging home.
 func gateExternalSources(sources []externalSkillSource, home string, lock *lockFile, opts gateOptions) map[string]gatedItem {

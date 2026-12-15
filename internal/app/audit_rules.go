@@ -548,14 +548,19 @@ var auditTextExtensions = map[string]bool{
 }
 
 // scanTree scans every text file under root, with paths relative to relBase.
+// A symlinked root is walked at its target, since the harness loads it too.
 func scanTree(root, relBase string) []ruleFinding {
 	var out []ruleFinding
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	walkRoot := root
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		walkRoot = resolved
+	}
+	_ = filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
 		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") && path != root {
+			if strings.HasPrefix(d.Name(), ".") && path != walkRoot {
 				return filepath.SkipDir
 			}
 			return nil
@@ -571,7 +576,8 @@ func scanTree(root, relBase string) []ruleFinding {
 		if err != nil || !utf8.Valid(data) {
 			return nil
 		}
-		rel, _ := filepath.Rel(relBase, path)
+		sub, _ := filepath.Rel(walkRoot, path)
+		rel, _ := filepath.Rel(relBase, filepath.Join(root, sub))
 		out = append(out, scanText(filepath.ToSlash(rel), string(data))...)
 		return nil
 	})

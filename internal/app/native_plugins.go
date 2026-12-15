@@ -77,8 +77,9 @@ func hasNativePluginManifest(root string) bool {
 // nativePluginSources lists the sources agent installs as native plugins, and
 // the plugin names two sources both declare (neither is installed). A source
 // qualifies when the harness is detected, the source sets plugin: true and
-// does not exclude the harness, and its checkout has a manifest the harness
-// reads.
+// does not exclude the harness, keeps the default skill layout (a plugin
+// carries all of its skills/ folder), and its checkout has a manifest the
+// harness reads.
 func nativePluginSources(cfg config, home string, agentName string) ([]nativePlugin, []string) {
 	manifests, ok := nativePluginManifests[agentName]
 	if !ok || !nativePluginAgentDetected(cfg, agentName) {
@@ -87,6 +88,9 @@ func nativePluginSources(cfg config, home string, agentName string) ([]nativePlu
 	bySource := map[string][]string{}
 	for _, src := range cfg.ExternalSkills {
 		if !src.Plugin || stringInSlice(agentName, src.ExcludeAgents) {
+			continue
+		}
+		if (src.SkillDir != "" && src.SkillDir != "skills") || len(src.SkillDirs) > 0 || len(src.Skills) > 0 {
 			continue
 		}
 		cachePath := filepath.Join(externalCacheDir(home), sourceName(src))
