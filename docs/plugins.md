@@ -116,7 +116,7 @@ The source is cloned into `~/.agents/external/<name>`, pinned in `tackroom.lock`
 
 Those two harnesses get the source's skills from the plugin, so `sync` links none of them there. Every other harness, Codex included, gets the skills as links, as without `plugin: true`. `exclude_agents` keeps both the plugin and the skills away from a harness, and `mcp: true` still registers the stdio servers of an agent-plugins-spec `mcp.json` as described above.
 
-The audit names the source `plugin:<name>`. Besides the skills it scans what a native plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `rules/`, `output-styles/`, `bin/`, `.mcp.json` and `.lsp.json`. A source pinned before it got `plugin: true` is scanned again, and an unaccepted critical finding keeps the plugin from installing; its skills stay linked.
+The audit names the source `plugin:<name>`. Besides the skills it scans what a native plugin loads: `.claude-plugin/`, `agents/`, `commands/`, `hooks/`, `rules/`, `output-styles/`, `bin/`, `.mcp.json` and `.lsp.json`. It does not scan other folders, so read those yourself when the manifest points to one, such as `"commands": "./custom/"`, or a hook runs a script from one. A source pinned before it got `plugin: true` is scanned again, and an unaccepted critical finding keeps the plugin from installing; its skills stay linked.
 
 ```bash
 tackroom status      # claude: plugins (1) egm@tackroom-external   agy: plugins (1) egm
@@ -137,7 +137,7 @@ The sync status and scheduled jobs from [Crons](crons.md) are also available ins
 
 ```bash
 claude plugin install tackroom --marketplace yourconscience/tackroom
-pi install git:github.com/yourconscience/tackroom@v2.0.0
+pi install git:github.com/yourconscience/tackroom@v3.5.0
 ```
 
 On a Pi entry with a `packages` list in `tackroom.yaml`, add the `git:` line to that list instead of running `pi install`, because `sync` writes the list as a whole ([harnesses.md](harnesses.md#pi)).
@@ -167,7 +167,7 @@ bb plugin install git:github.com/yourconscience/tackroom@^3.5.0 --subdirectory i
 bb plugin list       # tackroom@0.1.0  running
 ```
 
-bb keeps the range and follows tackroom's `vX.Y.Z` tags within it: `bb plugin outdated` lists a newer release and `bb plugin update tackroom` takes it ([bb's plugin guide](https://getbb.app), `bb guide plugins`). To change the plugin, install it from a checkout instead: `npm install`, then `bb plugin install .` in `integrations/bb`; bb builds the folder in place, and after a pull you run `bb plugin install .` there again. bb moves a plugin between a git source and a folder only after `bb plugin uninstall tackroom`, which also deletes the tab's settings. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` from the `PATH` of the machine bb's server runs on, with that tackroom's own config, never in the browser. Under the dash's headline and a refresh button it has four views:
+bb keeps the range and follows tackroom's `vX.Y.Z` tags within it: `bb plugin outdated` lists a newer release and `bb plugin update tackroom` takes it ([bb's plugin guide](https://getbb.app), `bb guide plugins`). To change the plugin, install it from a checkout instead: `npm install`, then `bb plugin install .` in `integrations/bb`; bb builds the folder in place, and after a pull you run both there again, because bb installs dependencies only for a git source. bb moves a plugin between a git source and a folder only after `bb plugin uninstall tackroom`, which also deletes the tab's settings. The tab is a fixed one: it is in every thread's tab strip and has no close button. It runs `tackroom` from the `PATH` of the machine bb's server runs on, with that tackroom's own config, never in the browser. Under the dash's headline and a refresh button it has four views:
 
 - **Now.** What needs you, each with its own buttons: harnesses that need a sync (Review sync), a broken harness, a machine with uncommitted changes in the config root (Show changes, Ask agent to commit) or one that fails (Check again, Ask agent), and a cron job that fails (Run now, Open log, Ask agent). Then the harnesses with the Sync button, and tiles with the counts that open the other views.
 - **Crons.** Every job from `tackroom cron collect`, failing ones first, with its schedule and last run, and Run now, or Resume, on the row. A job opens into its details, with Run now and Pause, or Resume when it is paused, on launchd jobs, through `tackroom cron run|pause|resume`, and Open log, which shows a job's log on this machine in bb's file preview. As in the dash, an action runs only on a job that is still in the last collect; otherwise the tab says to refresh.
