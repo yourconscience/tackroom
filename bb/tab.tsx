@@ -701,7 +701,11 @@ export function TackroomTab() {
         const next = await rpc.call("overview", { refresh: false, wait: true });
         if (id === latest.current) setData(next);
       } catch (cause) {
-        if (id === latest.current) setError(message(cause));
+        if (id === latest.current) {
+          setError(message(cause));
+          // The last answer stays, no longer marked as updating.
+          setData((shown) => (shown ? { ...shown, updating: false } : shown));
+        }
       } finally {
         if (id === latest.current) setIsLoading(false);
       }
@@ -741,8 +745,8 @@ export function TackroomTab() {
   useEffect(() => {
     if (!isVisible) return;
     if (view === "config" && inventory === null) void loadInventory();
-    if (view === "machines" && machines === null && !machinesLoading) void loadMachines();
-  }, [isVisible, view, inventory, machines, machinesLoading, loadInventory, loadMachines]);
+    if (view === "machines" && machines === null && !machinesLoading && !machinesError) void loadMachines();
+  }, [isVisible, view, inventory, machines, machinesLoading, machinesError, loadInventory, loadMachines]);
 
   // A prompt about the problem, at the end of this thread's draft. On a
   // phone the panel covers the composer, so it closes.
@@ -868,7 +872,6 @@ export function TackroomTab() {
       } else {
         if (result.ok) toast.success(`Fixed ${hostName(host)}`);
         else toast.error(`Fix on ${hostName(host)} failed: ${result.message}`);
-        setBusy("");
         await loadMachines();
         void load(true);
       }
@@ -925,6 +928,14 @@ export function TackroomTab() {
   ];
 
   const problems: Problem[] = [];
+  if (data.cronError)
+    problems.push({
+      key: "cron-error",
+      health: "fail",
+      title: "Cron jobs could not be read",
+      detail: data.cronError,
+      actions: [{ label: "Check again", icon: "ArrowReloadHorizontal", onClick: () => void load(true) }],
+    });
   for (const name of dash?.harnesses.broken ?? [])
     problems.push({
       key: `broken:${name}`,
@@ -1225,7 +1236,7 @@ export function TackroomTab() {
       {view === "machines" ? (
         <>
           {machinesError ? <Note tone="fail">{machinesError}</Note> : null}
-          {machines === null ? (
+          {machines === null && !machinesError ? (
             <Note>Checking every machine over SSH; an unreachable one takes about 10 s…</Note>
           ) : null}
           {(

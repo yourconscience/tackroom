@@ -21,6 +21,7 @@ export default experimental_defineHostEntry({
         });
         let stdout = "";
         let stderr = "";
+        let bytes = 0;
         let exitCode: number | null = null;
         let settled = false;
 
@@ -31,24 +32,27 @@ export default experimental_defineHostEntry({
           context.signal.removeEventListener("abort", onAbort);
           finish();
         };
-        const killGroup = () => {
+        // Kills the group and stops reading what is left on the pipes.
+        const abandon = () => {
           try {
             if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
           } catch {
             // The group is already gone.
           }
+          child.stdout.destroy();
+          child.stderr.destroy();
         };
         // Settles at once: a child that left the group can keep the pipes
         // open, and then "close" never comes.
         const stop = (reason: unknown) => {
-          killGroup();
+          abandon();
           settle(() => reject(reason));
         };
         const timer = setTimeout(() => {
           // tackroom itself finished; only something it left holds the
           // output open, so its result stands.
           if (exitCode !== null) {
-            killGroup();
+            abandon();
             const code = exitCode;
             settle(() => resolve({ exitCode: code, stdout, stderr }));
           } else stop(new Error(`${what} took longer than ${timeoutMs / 1000} s`));
@@ -57,7 +61,7 @@ export default experimental_defineHostEntry({
         const onAbort = () => stop(context.signal.reason);
         context.signal.addEventListener("abort", onAbort, { once: true });
         const tooLong = () => {
-          if (stdout.length + stderr.length > MAX_OUTPUT)
+          if (bytes > MAX_OUTPUT)
             stop(new Error(`${what} printed more than 4 MiB`));
         };
 
@@ -65,10 +69,12 @@ export default experimental_defineHostEntry({
         child.stderr.setEncoding("utf8");
         child.stdout.on("data", (chunk: string) => {
           stdout += chunk;
+          bytes += Buffer.byteLength(chunk);
           tooLong();
         });
         child.stderr.on("data", (chunk: string) => {
           stderr += chunk;
+          bytes += Buffer.byteLength(chunk);
           tooLong();
         });
         child.on("error", (error: NodeJS.ErrnoException) => {

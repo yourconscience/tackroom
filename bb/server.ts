@@ -366,6 +366,7 @@ export default async function plugin(bb: BbPluginApi) {
   async function overview(refresh: boolean, wait: boolean): Promise<Overview> {
     if (
       !refresh &&
+      !(wait && running) &&
       cached?.generation === generation &&
       Date.now() - cached.at <= FRESH_MS
     )
@@ -383,7 +384,12 @@ export default async function plugin(bb: BbPluginApi) {
     scanned = [];
   }
 
-  settings.onChange(invalidate);
+  // What the last inventory and machine scan allowed came from the old config.
+  settings.onChange(() => {
+    invalidate();
+    servers = [];
+    machines = [];
+  });
   // Warm the answer when bb starts, so the first tab opened has it.
   start().catch(() => {});
 
@@ -468,7 +474,7 @@ export default async function plugin(bb: BbPluginApi) {
               commit: z.string().nullish(),
               relation: z.string().nullish(),
               dirty: z.number().nullish(),
-              out_of_sync: z.array(z.string()).nullish(),
+              out_of_sync: z.array(z.object({ name: z.string() })).nullish(),
               config_root: z.string().nullish(),
               fix_runnable: z.boolean().nullish(),
             }),
@@ -487,7 +493,7 @@ export default async function plugin(bb: BbPluginApi) {
       commit: (m.commit ?? "").slice(0, 7),
       relation: m.relation ?? "",
       dirty: m.dirty ?? 0,
-      outOfSync: m.out_of_sync ?? [],
+      outOfSync: (m.out_of_sync ?? []).map((agent) => agent.name),
       configRoot: m.config_root ?? "",
       canFix: m.fix_runnable === true,
     }));
@@ -573,15 +579,18 @@ export default async function plugin(bb: BbPluginApi) {
     mcp: async ({ name, enabled }) => {
       if (!servers.includes(name))
         return { ok: false, message: `${name} is not in the last inventory. Refresh and try again.` };
-      const ran = await tackroom(
-        ["config", "set", `mcp_servers/${name}/enabled`, String(enabled)],
-        60_000,
-      );
-      invalidate();
+      try {
+        const ran = await tackroom(
+          ["config", "set", `mcp_servers/${name}/enabled`, String(enabled)],
+          60_000,
+        );
 
-      return ran.exitCode === 0
-        ? { ok: true, message: "" }
-        : { ok: false, message: lastLine(ran) };
+        return ran.exitCode === 0
+          ? { ok: true, message: "" }
+          : { ok: false, message: lastLine(ran) };
+      } finally {
+        invalidate();
+      }
     },
 
     hosts: async () => {
@@ -595,12 +604,18 @@ export default async function plugin(bb: BbPluginApi) {
     fix: async ({ host: name, dryRun }) => {
       if (!machines.find((m) => m.host === name)?.canFix)
         return { ok: false, message: `The last scan had no fix for ${name}. Check again first.` };
-      const ran = await tackroom(
-        ["hosts", "fix", ...(dryRun ? ["--dry-run"] : []), name],
-        300_000,
-      );
-      if (!dryRun) invalidate();
-      const text = (ran.stdout.trim() || ran.stderr.trim()).slice(0, 2000);
+      let ran: Ran;
+      try {
+        ran = await tackroom(
+          ["hosts", "fix", ...(dryRun ? ["--dry-run"] : []), name],
+          300_000,
+        );
+      } finally {
+        if (!dryRun) invalidate();
+      }
+      // A failure gives its reason on stderr, after the plan on stdout.
+      const [first, second] = ran.exitCode === 0 ? [ran.stdout, ran.stderr] : [ran.stderr, ran.stdout];
+      const text = (first.trim() || second.trim()).slice(0, 2000);
 
       return { ok: ran.exitCode === 0, message: text || `exit ${ran.exitCode}` };
     },
