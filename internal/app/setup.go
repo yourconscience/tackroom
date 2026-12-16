@@ -351,7 +351,7 @@ func offerGitInit(repoRoot string, streams setupIO) (bool, string, string) {
 }
 
 func patchAgentConfig(agent agentConfig, home string, repoRoot string, cfg config) (bool, error) {
-	h := harnessFor(agent.Name)
+	h := harnessFor(agent)
 	if h != nil && h.Setup != nil {
 		return h.Setup(home, repoRoot, cfg)
 	}
@@ -407,7 +407,7 @@ func ampSettingsPathForRoots(repoRoot string, home string) string {
 			return path
 		}
 	}
-	return defaultAmpSettingsPath(filepath.Join(home, ".config", "amp"))
+	return defaultAmpSettingsPath(harnessDir(agentAmp, home))
 }
 
 func existingAmpSettingsPath(configDir string) string {

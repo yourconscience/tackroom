@@ -103,9 +103,13 @@ type externalSkillSource struct {
 }
 
 type agentConfig struct {
-	Name       string         `yaml:"name"`
-	Enabled    bool           `yaml:"enabled"`
-	SkillRoot  string         `yaml:"skill_root"`
+	Name    string `yaml:"name"`
+	Enabled bool   `yaml:"enabled"`
+	// Harness names the harness when Name does not, for a second target of one
+	// harness. ConfigDir moves the harness's config folder (harnessPaths.Dir).
+	Harness    string         `yaml:"harness,omitempty"`
+	ConfigDir  string         `yaml:"config_dir,omitempty"`
+	SkillRoot  string         `yaml:"skill_root,omitempty"`
 	AgentRoot  string         `yaml:"agent_root,omitempty"`
 	Detect     string         `yaml:"detect,omitempty"`
 	RoleModel  string         `yaml:"role_model,omitempty"`
@@ -236,7 +240,7 @@ func isDetected(agent agentConfig) bool {
 	if err != nil {
 		return false
 	}
-	if harness := harnessFor(agent.Name); harness != nil && harness.Detect != nil {
+	if harness := harnessFor(agent); harness != nil && harness.Detect != nil {
 		return harness.Detect(executable)
 	}
 	return true

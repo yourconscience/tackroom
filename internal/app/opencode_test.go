@@ -12,7 +12,7 @@ import (
 )
 
 func TestOpenCodeHarnessCapabilitiesAndDefaults(t *testing.T) {
-	h := harnessFor(agentOpenCode)
+	h := harnessFor(agentConfig{Name: agentOpenCode})
 	if h == nil {
 		t.Fatal("OpenCode harness is not registered")
 	}
@@ -150,7 +150,7 @@ func TestOpenCodeMCPFreshFilePatchAndInspect(t *testing.T) {
 	server := testMCPServer()
 	server.Agents = []string{agentOpenCode}
 
-	if err := patchMCPServer(agentOpenCode, server, home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentOpenCode}, server, home); err != nil {
 		t.Fatal(err)
 	}
 	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
@@ -179,7 +179,7 @@ func TestOpenCodeMCPFreshFilePatchAndInspect(t *testing.T) {
 		t.Fatalf("opencode must use environment, not env: %#v", entry)
 	}
 
-	state, err := inspectMCPServer(agentOpenCode, server, home)
+	state, err := inspectMCPServer(agentConfig{Name: agentOpenCode}, server, home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestOpenCodeMCPPreservesUnmanagedKeysAndServers(t *testing.T) {
 
 	server := testMCPServer()
 	server.Agents = []string{agentOpenCode}
-	if err := patchMCPServer(agentOpenCode, server, home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentOpenCode}, server, home); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(configPath)
@@ -261,11 +261,11 @@ func TestOpenCodeConfigPathHonorsXDG(t *testing.T) {
 	xdg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdg)
 	home := t.TempDir()
-	if got, want := openCodeConfigPath(home), filepath.Join(xdg, "opencode", "opencode.json"); got != want {
+	if got, want := (agentConfig{Name: agentOpenCode}).paths(home).MCP, filepath.Join(xdg, "opencode", "opencode.json"); got != want {
 		t.Fatalf("opencode config path = %q, want %q", got, want)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
-	if got, want := openCodeConfigPath(home), filepath.Join(home, ".config", "opencode", "opencode.json"); got != want {
+	if got, want := (agentConfig{Name: agentOpenCode}).paths(home).MCP, filepath.Join(home, ".config", "opencode", "opencode.json"); got != want {
 		t.Fatalf("opencode config path without XDG = %q, want %q", got, want)
 	}
 }

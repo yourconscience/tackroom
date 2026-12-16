@@ -28,7 +28,9 @@ type mcpServerConfig struct {
 }
 
 type mcpTarget struct {
-	agentName  string
+	agentName string
+	// configPath is the agent's MCP path (defaultHarnessPaths) unless the
+	// harness sets its own.
 	configPath func(home string) string
 	inspect    func(mcpTarget, mcpServerConfig, string) (string, error)
 	patch      func(mcpTarget, mcpServerConfig, string) error
@@ -45,12 +47,13 @@ const yamlMapTag = "!!map"
 
 func desiredMCPServersForAgent(cfg config, agentName string) []mcpServerConfig {
 	var servers []mcpServerConfig
+	agent := cfg.agent(agentName)
 	agentName = normalizeAgentName(agentName)
 	for _, server := range cfg.MCPServers {
 		if !server.Enabled {
 			continue
 		}
-		if server.URL != "" && !hasRemoteMCPSupport(agentName) {
+		if server.URL != "" && !hasRemoteMCPSupport(agent) {
 			continue
 		}
 		if agentName == agentCodex && cfg.codexPluginMCP[server.Name] {
@@ -59,7 +62,7 @@ func desiredMCPServersForAgent(cfg config, agentName string) []mcpServerConfig {
 		// Apply agent targeting before the cooldown, so a server in cooldown is
 		// not retained for an agent that no longer targets it.
 		if len(server.Agents) == 0 {
-			if !hasMCPSupport(agentName) {
+			if !hasMCPSupport(agent) {
 				continue
 			}
 		} else if !stringInSlice(agentName, server.Agents) {
@@ -67,7 +70,7 @@ func desiredMCPServersForAgent(cfg config, agentName string) []mcpServerConfig {
 		}
 		if cfg.cooldownMCP[server.Name] {
 			// In cooldown: keep the entry the harness already has.
-			if existing, err := readNativeMCPServer(agentName, server.Name, cfg.cooldownHome); err == nil {
+			if existing, err := readNativeMCPServer(agent, server.Name, cfg.cooldownHome); err == nil {
 				existing.Enabled, existing.Agents = true, server.Agents
 				servers = append(servers, existing)
 			}
@@ -81,7 +84,7 @@ func desiredMCPServersForAgent(cfg config, agentName string) []mcpServerConfig {
 func augmentMCPReport(report *agentReport, agent agentConfig, cfg config, home string) error {
 	servers := desiredMCPServersForAgent(cfg, agent.Name)
 	for _, server := range servers {
-		state, err := inspectMCPServer(agent.Name, server, home)
+		state, err := inspectMCPServer(agent, server, home)
 		if err != nil {
 			return err
 		}
@@ -98,14 +101,14 @@ func augmentMCPReport(report *agentReport, agent agentConfig, cfg config, home s
 			return fmt.Errorf("unsupported MCP inspect state %q for %s/%s", state, agent.Name, server.Name)
 		}
 	}
-	if !hasMCPSupport(agent.Name) {
+	if !hasMCPSupport(agent) {
 		return nil
 	}
 	owned, err := readMCPOwnership(home)
 	if err != nil {
 		return err
 	}
-	stale, err := staleMCPServers(agent.Name, servers, owned, home)
+	stale, err := staleMCPServers(agent, servers, owned, home)
 	if err != nil {
 		return err
 	}
@@ -135,7 +138,8 @@ func applyAgentMCPSync(reports []agentReport, cfg config, home string) error {
 func applyAgentMCPChanges(reports []agentReport, cfg config, home string, owned mcpOwnership) error {
 	backupDir := ""
 	for _, report := range reports {
-		if !report.Detected || !hasMCPSupport(report.Name) {
+		agent := cfg.agent(report.Name)
+		if !report.Detected || !hasMCPSupport(agent) {
 			continue
 		}
 		key := normalizeAgentName(report.Name)
@@ -153,7 +157,7 @@ func applyAgentMCPChanges(reports []agentReport, cfg config, home string, owned 
 		}
 		owned[key] = kept
 		if len(report.RemovesMCP) > 0 {
-			target, err := mcpTargetForHarness(report.Name)
+			target, err := mcpTargetForHarness(agent)
 			if err != nil {
 				return err
 			}
@@ -164,7 +168,7 @@ func applyAgentMCPChanges(reports []agentReport, cfg config, home string, owned 
 				return fmt.Errorf("%s: back up %s: %w", report.Name, target.configPath(home), err)
 			}
 			for i, name := range report.RemovesMCP {
-				if err := removeMCPServer(report.Name, name, home); err != nil {
+				if err := removeMCPServer(agent, name, home); err != nil {
 					// Still ours: keep the ones not yet removed for the next run.
 					owned[key] = append(owned[key], report.RemovesMCP[i:]...)
 					sort.Strings(owned[key])
@@ -177,7 +181,7 @@ func applyAgentMCPChanges(reports []agentReport, cfg config, home string, owned 
 			if !ok {
 				return fmt.Errorf("missing MCP config for %s/%s", report.Name, name)
 			}
-			if err := patchMCPServer(report.Name, server, home); err != nil {
+			if err := patchMCPServer(agent, server, home); err != nil {
 				return err
 			}
 			if !stringInSlice(name, owned[key]) {
@@ -189,24 +193,24 @@ func applyAgentMCPChanges(reports []agentReport, cfg config, home string, owned 
 	return nil
 }
 
-func inspectMCPServer(agentName string, server mcpServerConfig, home string) (string, error) {
-	target, err := mcpTargetForHarness(agentName)
+func inspectMCPServer(agent agentConfig, server mcpServerConfig, home string) (string, error) {
+	target, err := mcpTargetForHarness(agent)
 	if err != nil {
 		return stateMissing, err
 	}
 	return target.inspect(target, server, home)
 }
 
-func patchMCPServer(agentName string, server mcpServerConfig, home string) error {
-	target, err := mcpTargetForHarness(agentName)
+func patchMCPServer(agent agentConfig, server mcpServerConfig, home string) error {
+	target, err := mcpTargetForHarness(agent)
 	if err != nil {
 		return err
 	}
 	return target.patch(target, server, home)
 }
 
-func readNativeMCPServer(agentName string, name string, home string) (mcpServerConfig, error) {
-	target, err := mcpTargetForHarness(agentName)
+func readNativeMCPServer(agent agentConfig, name string, home string) (mcpServerConfig, error) {
+	target, err := mcpTargetForHarness(agent)
 	if err != nil {
 		return mcpServerConfig{}, err
 	}

@@ -359,7 +359,7 @@ func runSync(opts runOptions) error {
 	if err := applyAgentSettingsSync(reports, selected, home); err != nil {
 		return err
 	}
-	if err := applyClaudePluginSync(reports, repoRoot, home); err != nil {
+	if err := applyClaudePluginSync(reports, cfg, repoRoot, home); err != nil {
 		return err
 	}
 	if err := applyCodexPluginSync(reports, inspectCfg, home); err != nil {
@@ -995,7 +995,7 @@ func applyAgentSync(reports []agentReport, cfg config, repoRoot string, home str
 		if len(blockingConflicts(report)) > 0 {
 			return fmt.Errorf("%s has conflicts", report.Name)
 		}
-		h := harnessFor(report.Name)
+		h := harnessFor(cfg.agent(report.Name))
 		if h != nil && h.Skills == skillsConfigDriven {
 			if err := applyConfigDrivenSkillDrift(report, h, cfg, repoRoot, home); err != nil {
 				return err

@@ -443,10 +443,10 @@ func gatePackages(cfg *config, selected []agentConfig, repoRoot, home string, op
 // same package reference.
 func mcpRefSynced(cfg *config, server mcpServerConfig, ref, home string) bool {
 	for _, agent := range cfg.Agents {
-		if !hasMCPSupport(agent.Name) {
+		if !hasMCPSupport(agent) {
 			continue
 		}
-		existing, err := readNativeMCPServer(agent.Name, server.Name, home)
+		existing, err := readNativeMCPServer(agent, server.Name, home)
 		if err != nil {
 			continue
 		}

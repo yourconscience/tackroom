@@ -83,12 +83,12 @@ API_KEY = "real-secret"
 command = "fine-mcp"
 `))
 	// Another server's duplicates must not make this one unreadable.
-	state, err := inspectMCPServer(agentCodex, mcpServerConfig{Name: "fine", Command: "fine-mcp"}, home)
+	state, err := inspectMCPServer(agentConfig{Name: agentCodex}, mcpServerConfig{Name: "fine", Command: "fine-mcp"}, home)
 	if err != nil || state != stateSynced {
 		t.Fatalf("fine server = %s, %v", state, err)
 	}
 	server := mcpServerConfig{Name: "dup", Command: "new-mcp", Env: map[string]string{"API_KEY": "${API_KEY}"}}
-	if err := patchMCPServer(agentCodex, server, home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentCodex}, server, home); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(configPath)

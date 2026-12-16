@@ -13,7 +13,7 @@ import (
 )
 
 func TestQwenHarnessCapabilitiesAndDefaultDetection(t *testing.T) {
-	h := harnessFor(agentQwenCode)
+	h := harnessFor(agentConfig{Name: agentQwenCode})
 	if h == nil {
 		t.Fatal("Qwen Code harness is not registered")
 	}
@@ -103,10 +103,10 @@ func TestQwenMCPPatchSharesSettingsFile(t *testing.T) {
 	server := testMCPServer()
 	server.Agents = []string{agentQwenCode}
 
-	if err := patchMCPServer(agentQwenCode, server, home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentQwenCode}, server, home); err != nil {
 		t.Fatal(err)
 	}
-	state, err := inspectMCPServer(agentQwenCode, server, home)
+	state, err := inspectMCPServer(agentConfig{Name: agentQwenCode}, server, home)
 	if err != nil || state != stateSynced {
 		t.Fatalf("Qwen MCP state = %q, %v", state, err)
 	}
@@ -129,10 +129,10 @@ func TestQwenHookPatchUsesMillisecondsAndPreservesSettings(t *testing.T) {
 	hook := testHook()
 	hook.Agents = []string{agentQwenCode}
 
-	if err := patchQwenHook(hook, home); err != nil {
+	if err := patchQwenHook(hook, agentConfig{Name: agentQwenCode}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
-	state, err := inspectQwenHook(hook, home)
+	state, err := inspectQwenHook(hook, agentConfig{Name: agentQwenCode}.paths(home))
 	if err != nil || state != stateSynced {
 		t.Fatalf("Qwen hook state = %q, %v", state, err)
 	}

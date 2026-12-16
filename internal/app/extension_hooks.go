@@ -33,24 +33,14 @@ const extensionHookDefaultTimeout = 60
 
 const extensionHookPrefix = "tackroom-"
 
-func piExtensionHookDir(home string) string {
-	return filepath.Join(home, ".pi", "agent", "extensions")
-}
-
-// ompExtensionHookDir is a hook discovery directory; pre and post only group
-// files, so either works for session events.
-func ompExtensionHookDir(home string) string {
-	return filepath.Join(home, ".omp", "agent", "hooks", "post")
-}
-
-func extensionHookTarget(agent string, dir func(home string) string) *hookTarget {
+func extensionHookTarget(agent string) *hookTarget {
 	return &hookTarget{
 		agentName: agent,
-		inspect: func(hook hookConfig, home string) (string, error) {
-			return inspectExtensionHook(agent, dir(home), hook)
+		inspect: func(hook hookConfig, p harnessPaths) (string, error) {
+			return inspectExtensionHook(agent, p.Hooks, hook)
 		},
-		patch: func(hook hookConfig, home string) error {
-			return patchExtensionHook(agent, dir(home), hook)
+		patch: func(hook hookConfig, p harnessPaths) error {
+			return patchExtensionHook(agent, p.Hooks, hook)
 		},
 	}
 }

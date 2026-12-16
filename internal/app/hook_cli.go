@@ -15,7 +15,8 @@ import (
 )
 
 type nativeHookEntry struct {
-	Agent         string
+	Agent         string // the entry's name in tackroom.yaml
+	Harness       string
 	Event         string
 	Command       string
 	ConfigPath    string
@@ -122,8 +123,8 @@ func collectNativeHooks(home string, cfg config, selected []agentConfig) ([]nati
 	var unsupported []string
 	seenPaths := make(map[string]bool)
 	for _, agent := range selected {
-		name := normalizeAgentName(agent.Name)
-		paths, simple, supported := nativeHookConfigPaths(name, home)
+		name, harness := normalizeAgentName(agent.Name), agent.harnessName()
+		paths, simple, supported := nativeHookConfigPaths(harness, agent.paths(home))
 		if !supported {
 			unsupported = append(unsupported, name)
 			continue
@@ -137,11 +138,11 @@ func collectNativeHooks(home string, cfg config, selected []agentConfig) ([]nati
 			var found []nativeHookEntry
 			var err error
 			switch {
-			case name == agentPi || name == agentOMP:
+			case harness == agentPi || harness == agentOMP:
 				found, err = readExtensionHook(name, path)
-			case name == agentAgy:
+			case harness == agentAgy:
 				found, err = readAgyNativeHooks(name, path)
-			case name == agentKimi:
+			case harness == agentKimi:
 				found, err = readKimiNativeHooks(name, path)
 			case simple:
 				found, err = readSimpleNativeHooks(name, path)
@@ -152,6 +153,7 @@ func collectNativeHooks(home string, cfg config, selected []agentConfig) ([]nati
 				return nil, nil, err
 			}
 			for i := range found {
+				found[i].Harness = harness
 				found[i].Managed = nativeHookIsManaged(found[i], cfg)
 				found[i].MissingTarget = missingHookTarget(found[i].Command, home)
 			}
@@ -171,35 +173,23 @@ func collectNativeHooks(home string, cfg config, selected []agentConfig) ([]nati
 	return entries, unsupported, nil
 }
 
-func nativeHookConfigPaths(agent string, home string) ([]string, bool, bool) {
-	switch agent {
-	case agentClaudeCode:
-		return []string{claudeHooksConfigPath(home)}, false, true
-	case agentCodex:
-		return []string{codexHooksConfigPath(home)}, false, true
+func nativeHookConfigPaths(harness string, p harnessPaths) ([]string, bool, bool) {
+	switch harness {
 	case agentDroid:
-		return []string{droidHooksConfigPath(home), droidLegacyHooksConfigPath(home)}, false, true
-	case agentQwenCode:
-		return []string{qwenSettingsPath(home)}, false, true
-	case agentGemini:
-		return []string{geminiSettingsPath(home)}, false, true
-	case agentAgy:
-		return []string{agyHooksConfigPath(home)}, false, true
-	case agentKimi:
-		return []string{kimiConfigPath(home)}, false, true
+		return []string{p.Hooks, droidLegacyHooksConfigPath(p)}, false, true
 	case agentCursor:
-		return []string{cursorHooksConfigPath(home)}, true, true
+		return []string{p.Hooks}, true, true
 	case agentCopilot:
-		return hookDirFiles(filepath.Dir(copilotHooksConfigPath(home))), true, true
+		return hookDirFiles(filepath.Dir(p.Hooks)), true, true
 	case agentGrok:
-		return hookDirFiles(filepath.Dir(grokHooksConfigPath(home))), false, true
-	case agentPi:
-		return extensionHookFiles(piExtensionHookDir(home)), false, true
-	case agentOMP:
-		return extensionHookFiles(ompExtensionHookDir(home)), false, true
-	default:
+		return hookDirFiles(filepath.Dir(p.Hooks)), false, true
+	case agentPi, agentOMP:
+		return extensionHookFiles(p.Hooks), false, true
+	}
+	if p.Hooks == "" {
 		return nil, false, false
 	}
+	return []string{p.Hooks}, false, true
 }
 
 func readGroupedNativeHooks(agent string, path string) ([]nativeHookEntry, error) {
@@ -267,7 +257,7 @@ func nativeHookIsManaged(entry nativeHookEntry, cfg config) bool {
 		}
 		event := hook.Event
 		var ok bool
-		switch entry.Agent {
+		switch entry.Harness {
 		case agentCursor:
 			event, ok = cursorHookEvent(event)
 		case agentGemini:
@@ -329,16 +319,16 @@ func compactHookCommand(command string) string {
 
 func removeNativeHookEntries(entries []nativeHookEntry) (int, error) {
 	byPath := make(map[string][]nativeHookEntry)
-	agentByPath := make(map[string]string)
+	harnessByPath := make(map[string]string)
 	for _, entry := range entries {
 		byPath[entry.ConfigPath] = append(byPath[entry.ConfigPath], entry)
-		agentByPath[entry.ConfigPath] = entry.Agent
+		harnessByPath[entry.ConfigPath] = entry.Harness
 	}
 	changed := 0
 	for path, pathEntries := range byPath {
 		var didChange bool
 		var err error
-		switch agent := agentByPath[path]; agent {
+		switch harnessByPath[path] {
 		case agentPi, agentOMP:
 			// One generated module per hook: removing the hook removes the file.
 			err = os.Remove(path)

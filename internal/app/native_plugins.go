@@ -21,7 +21,9 @@ import (
 // carries (subagents too), not only its skills, and tackroom skips the
 // source's skill links there. The marketplace is tackroom-owned,
 // external/.claude-plugin/marketplace.json; Claude Code reads each plugin in
-// place from the checkout, so a moved pin is live at its next session.
+// place from the checkout, so a moved pin is live at its next session. Every
+// Claude Code target registers that one marketplace, so it lists the plugins of
+// all of them, and each target installs its own.
 //
 // Antigravity installs the same checkout with `agy plugin install <dir>` and
 // copies it into ~/.gemini/config/plugins/<name>, so a moved pin is installed
@@ -49,7 +51,7 @@ func claudeExternalMarketplacePath(home string) string {
 }
 
 func agyPluginDir(home string, name string) string {
-	return filepath.Join(agyConfigDir(home), "plugins", name)
+	return filepath.Join(agentConfig{Name: agentAgy}.paths(home).Plugins, name)
 }
 
 func agyPluginRecordPath(home string) string {
@@ -95,7 +97,7 @@ func hasNativePluginManifest(root string) bool {
 // carries all of its skills/ folder), and its checkout has a manifest the
 // harness reads.
 func nativePluginSources(cfg config, home string, agentName string) ([]nativePlugin, []string) {
-	manifests, ok := nativePluginManifests[agentName]
+	manifests, ok := nativePluginManifests[cfg.agent(agentName).harnessName()]
 	if !ok || !nativePluginAgentDetected(cfg, agentName) {
 		return nil, nil
 	}
@@ -177,15 +179,30 @@ type nativePluginPlan struct {
 	Conflicts        []string
 }
 
-// planClaudeExternalPlugins reads Claude Code's own files; it never runs claude.
-func planClaudeExternalPlugins(cfg config, home string) (nativePluginPlan, error) {
-	plugins, _ := nativePluginSources(cfg, home, agentClaudeCode)
-	plan := nativePluginPlan{Suffix: "@" + claudeExternalMarketplace}
-	if len(plugins) > 0 {
-		entries := make([]map[string]string, 0, len(plugins))
+// claudeMarketplaceEntries lists the plugins any Claude Code target installs.
+func claudeMarketplaceEntries(cfg config, home string) []map[string]string {
+	var entries []map[string]string
+	listed := map[string]bool{}
+	for _, agent := range cfg.agentsOf(agentClaudeCode) {
+		plugins, _ := nativePluginSources(cfg, home, agent.Name)
 		for _, p := range plugins {
-			entries = append(entries, map[string]string{"name": p.Name, "source": "./" + p.Source})
+			if !listed[p.Name] {
+				listed[p.Name] = true
+				entries = append(entries, map[string]string{"name": p.Name, "source": "./" + p.Source})
+			}
 		}
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i]["name"] < entries[j]["name"] })
+	return entries
+}
+
+// planClaudeExternalPlugins reads the agent's own Claude Code files; it never
+// runs claude.
+func planClaudeExternalPlugins(cfg config, agent agentConfig, home string) (nativePluginPlan, error) {
+	plugins, _ := nativePluginSources(cfg, home, agent.Name)
+	paths := agent.paths(home)
+	plan := nativePluginPlan{Suffix: "@" + claudeExternalMarketplace}
+	if entries := claudeMarketplaceEntries(cfg, home); len(entries) > 0 {
 		data, err := claudeExternalMarketplaceJSON(entries)
 		if err != nil {
 			return plan, err
@@ -199,8 +216,7 @@ func planClaudeExternalPlugins(cfg config, home string) (nativePluginPlan, error
 	}
 	plan.MarketplaceDrift = !bytes.Equal(onDisk, plan.Marketplace)
 
-	pluginsDir := filepath.Join(home, ".claude", "plugins")
-	knownPath := filepath.Join(pluginsDir, "known_marketplaces.json")
+	knownPath := filepath.Join(paths.Plugins, "known_marketplaces.json")
 	knownData, err := os.ReadFile(knownPath)
 	if err != nil && !os.IsNotExist(err) {
 		return plan, fmt.Errorf("read %s: %w", knownPath, err)
@@ -223,11 +239,11 @@ func planClaudeExternalPlugins(cfg config, home string) (nativePluginPlan, error
 	var installed struct {
 		Plugins map[string]json.RawMessage `json:"plugins"`
 	}
-	installedPath := filepath.Join(pluginsDir, "installed_plugins.json")
+	installedPath := filepath.Join(paths.Plugins, "installed_plugins.json")
 	if err := readJSONFile(installedPath, &installed); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return plan, fmt.Errorf("parse %s: %w", installedPath, err)
 	}
-	settings, err := readClaudeSettings(home)
+	settings, err := readClaudeSettings(paths.Settings)
 	if err != nil {
 		return plan, err
 	}
@@ -322,7 +338,7 @@ func planAgyPlugins(cfg config, home string) (nativePluginPlan, error) {
 			Enabled *bool `json:"enabled"`
 		} `json:"plugins"`
 	}
-	settingsPath := filepath.Join(agyConfigDir(home), "config.json")
+	settingsPath := agentConfig{Name: agentAgy}.paths(home).Settings
 	if err := readJSONFile(settingsPath, &settings); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return plan, fmt.Errorf("parse %s: %w", settingsPath, err)
 	}
@@ -397,9 +413,9 @@ func withDeclinedPlugins(plan nativePluginPlan, path string) ([]byte, error) {
 func augmentNativePluginReport(report *agentReport, agent agentConfig, cfg config, home string) error {
 	var plan nativePluginPlan
 	var err error
-	switch normalizeAgentName(agent.Name) {
+	switch agent.harnessName() {
 	case agentClaudeCode:
-		plan, err = planClaudeExternalPlugins(cfg, home)
+		plan, err = planClaudeExternalPlugins(cfg, agent, home)
 	case agentAgy:
 		plan, err = planAgyPlugins(cfg, home)
 	default:
@@ -429,9 +445,10 @@ func augmentNativePluginReport(report *agentReport, agent agentConfig, cfg confi
 }
 
 // nativePluginRun runs `<cli> plugin <args>` with HOME pinned to the home
-// tackroom manages, and without CLAUDE_CONFIG_DIR, which would move Claude
-// Code's files away from ~/.claude; a var so tests can stand in for the CLI.
-var nativePluginRun = func(cli string, home string, args ...string) ([]byte, error) {
+// tackroom manages. CLAUDE_CONFIG_DIR is set to claudeDir, or dropped when that
+// is empty, so Claude Code uses the folder tackroom writes to whatever
+// tackroom's own environment says; a var so tests can stand in for the CLI.
+var nativePluginRun = func(cli string, home string, claudeDir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cli, append([]string{"plugin"}, args...)...)
@@ -441,32 +458,40 @@ var nativePluginRun = func(cli string, home string, args ...string) ([]byte, err
 			env = append(env, kv)
 		}
 	}
+	if claudeDir != "" {
+		env = append(env, "CLAUDE_CONFIG_DIR="+claudeDir)
+		// Started in the home folder, Claude Code would take ~/.claude for
+		// project settings and edit the other target's plugins there.
+		cmd.Dir = "/"
+	}
 	cmd.Env = append(env, "HOME="+home)
 	return cmd.CombinedOutput()
 }
 
 // nativePluginRunner finds the harness CLI and returns a runner that backs up
-// configPath before its first call and turns a failure into one line.
-func nativePluginRunner(cfg config, home string, agentName string, configPath string) (func(args ...string) error, error) {
-	detect := agentName
-	for _, agent := range cfg.Agents {
-		if normalizeAgentName(agent.Name) == agentName && agent.Detect != "" {
-			detect = agent.Detect
-		}
+// the agent's settings before its first call and turns a failure into one line.
+func nativePluginRunner(agent agentConfig, home string) (func(args ...string) error, error) {
+	agentName, detect, paths := agent.Name, agent.Detect, agent.paths(home)
+	if detect == "" {
+		detect = paths.Detect
 	}
 	cli, err := exec.LookPath(detect)
 	if err != nil {
 		return nil, fmt.Errorf("%s plugins: %s not found on PATH", agentName, detect)
 	}
+	claudeDir := ""
+	if agent.harnessName() == agentClaudeCode && agent.moved(home) {
+		claudeDir = paths.Dir
+	}
 	backedUp := false
 	return func(args ...string) error {
 		if !backedUp {
-			if err := backupNativeConfig(configPath, newConflictBackupDir(home), home); err != nil {
-				return fmt.Errorf("%s plugins: back up %s: %w", agentName, configPath, err)
+			if err := backupNativeConfig(paths.Settings, newConflictBackupDir(home), home); err != nil {
+				return fmt.Errorf("%s plugins: back up %s: %w", agentName, paths.Settings, err)
 			}
 			backedUp = true
 		}
-		out, err := nativePluginRun(cli, home, args...)
+		out, err := nativePluginRun(cli, home, claudeDir, args...)
 		if err != nil {
 			reason := strings.TrimSpace(string(out))
 			if reason == "" {
@@ -482,8 +507,8 @@ func nativePluginRunner(cfg config, home string, agentName string, configPath st
 
 // syncClaudeExternalPlugins applies the current plan. Removals are skipped when
 // the caller declined them (setup's confirmation, the view's destructive list).
-func syncClaudeExternalPlugins(cfg config, home string, allowRemovals bool) error {
-	plan, err := planClaudeExternalPlugins(cfg, home)
+func syncClaudeExternalPlugins(cfg config, agent agentConfig, home string, allowRemovals bool) error {
+	plan, err := planClaudeExternalPlugins(cfg, agent, home)
 	if err != nil {
 		return err
 	}
@@ -506,7 +531,7 @@ func syncClaudeExternalPlugins(cfg config, home string, allowRemovals bool) erro
 	}
 	removePlugins := allowRemovals && (len(plan.Remove) > 0 || plan.Unregister)
 	if plan.Register || len(plan.Add) > 0 || removePlugins {
-		run, err := nativePluginRunner(cfg, home, agentClaudeCode, claudeHooksConfigPath(home))
+		run, err := nativePluginRunner(agent, home)
 		if err != nil {
 			return err
 		}
@@ -559,7 +584,7 @@ func syncAgyPlugins(cfg config, home string, allowRemovals bool) error {
 	}
 	removePlugins := allowRemovals && len(plan.Remove) > 0
 	if len(plan.Add) > 0 || removePlugins {
-		run, err := nativePluginRunner(cfg, home, agentAgy, filepath.Join(agyConfigDir(home), "config.json"))
+		run, err := nativePluginRunner(cfg.agent(agentAgy), home)
 		if err != nil {
 			return err
 		}
@@ -624,12 +649,13 @@ func applyNativePluginSync(reports []agentReport, cfg config, home string) error
 		}
 		allowRemovals := len(report.RemovesPlugin) > 0
 		var err error
-		switch normalizeAgentName(report.Name) {
+		agent := cfg.agent(report.Name)
+		switch agent.harnessName() {
 		case agentClaudeCode:
 			if len(report.AddsPlugin)+len(report.RemovesPlugin) == 0 {
 				continue
 			}
-			err = syncClaudeExternalPlugins(cfg, home, allowRemovals)
+			err = syncClaudeExternalPlugins(cfg, agent, home, allowRemovals)
 		case agentAgy:
 			// Always: it also forgets plugins that are gone from Antigravity.
 			err = syncAgyPlugins(cfg, home, allowRemovals)

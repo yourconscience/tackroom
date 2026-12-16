@@ -22,8 +22,8 @@ type hookConfig struct {
 
 type hookTarget struct {
 	agentName string
-	inspect   func(hookConfig, string) (string, error)
-	patch     func(hookConfig, string) error
+	inspect   func(hookConfig, harnessPaths) (string, error)
+	patch     func(hookConfig, harnessPaths) error
 }
 
 const (
@@ -41,7 +41,7 @@ func desiredHooksForAgent(cfg config, agentName string) ([]hookConfig, bool) {
 			hooks = append(hooks, hook)
 		}
 	}
-	_, supported := hookTargetForHarness(agentName)
+	_, supported := hookTargetForHarness(cfg.agent(agentName))
 	return hooks, supported
 }
 
@@ -62,7 +62,7 @@ func staleHooksForAgent(agentName string, cfg config, home string) ([]string, []
 	if len(off) == 0 && cfg.retiredMemoryHook == nil {
 		return nil, nil, nil
 	}
-	entries, _, err := collectNativeHooks(home, cfg, []agentConfig{{Name: agentName}})
+	entries, _, err := collectNativeHooks(home, cfg, []agentConfig{cfg.agent(agentName)})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -123,9 +123,10 @@ func augmentHookReport(report *agentReport, agent agentConfig, cfg config, home 
 		}
 		return nil
 	}
-	target, _ := hookTargetForHarness(agent.Name)
+	target, _ := hookTargetForHarness(agent)
+	paths := agent.paths(home)
 	for _, hook := range hooks {
-		state, err := target.inspect(hook, home)
+		state, err := target.inspect(hook, paths)
 		if err != nil {
 			return err
 		}
@@ -153,7 +154,8 @@ func applyAgentHookSync(reports []agentReport, cfg config, home string) error {
 		if !report.Detected {
 			continue
 		}
-		target, supported := hookTargetForHarness(report.Name)
+		agent := cfg.agent(report.Name)
+		target, supported := hookTargetForHarness(agent)
 		if !supported {
 			continue
 		}
@@ -185,7 +187,7 @@ func applyAgentHookSync(reports []agentReport, cfg config, home string) error {
 			if !ok {
 				return fmt.Errorf("missing hook config for %s/%s", report.Name, name)
 			}
-			if err := target.patch(hook, home); err != nil {
+			if err := target.patch(hook, agent.paths(home)); err != nil {
 				return err
 			}
 		}
@@ -193,8 +195,8 @@ func applyAgentHookSync(reports []agentReport, cfg config, home string) error {
 	return nil
 }
 
-func inspectClaudeHook(hook hookConfig, home string) (string, error) {
-	configPath := claudeHooksConfigPath(home)
+func inspectClaudeHook(hook hookConfig, p harnessPaths) (string, error) {
+	configPath := p.Hooks
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -209,8 +211,8 @@ func inspectClaudeHook(hook hookConfig, home string) (string, error) {
 	return inspectClaudeHookMap(raw, hook), nil
 }
 
-func patchClaudeHook(hook hookConfig, home string) error {
-	configPath := claudeHooksConfigPath(home)
+func patchClaudeHook(hook hookConfig, p harnessPaths) error {
+	configPath := p.Hooks
 	data, err := os.ReadFile(configPath)
 	raw := map[string]interface{}{}
 	if err != nil {
@@ -237,22 +239,22 @@ func patchClaudeHook(hook hookConfig, home string) error {
 	return nil
 }
 
-func inspectCodexHook(hook hookConfig, home string) (string, error) {
-	state, err := inspectNestedJSONHook(codexHooksConfigPath(home), nativeCodexHook(hook))
+func inspectCodexHook(hook hookConfig, p harnessPaths) (string, error) {
+	state, err := inspectNestedJSONHook(p.Hooks, nativeCodexHook(hook))
 	if err != nil || state != stateSynced {
 		return state, err
 	}
-	if !codexHooksFeatureEnabled(home) {
+	if !codexHooksFeatureEnabled(p.Settings) {
 		return stateDrifted, nil
 	}
 	return stateSynced, nil
 }
 
-func patchCodexHook(hook hookConfig, home string) error {
-	if err := patchNestedJSONHook(codexHooksConfigPath(home), nativeCodexHook(hook)); err != nil {
+func patchCodexHook(hook hookConfig, p harnessPaths) error {
+	if err := patchNestedJSONHook(p.Hooks, nativeCodexHook(hook)); err != nil {
 		return err
 	}
-	return patchCodexHooksFeature(home)
+	return patchCodexHooksFeature(p.Settings)
 }
 
 func nativeCodexHook(hook hookConfig) hookConfig {
@@ -265,20 +267,20 @@ func nativeCodexHook(hook hookConfig) hookConfig {
 	return hook
 }
 
-func inspectDroidHook(hook hookConfig, home string) (string, error) {
-	return inspectNestedJSONHook(activeDroidHooksConfigPath(home), hook)
+func inspectDroidHook(hook hookConfig, p harnessPaths) (string, error) {
+	return inspectNestedJSONHook(activeDroidHooksConfigPath(p), hook)
 }
 
-func patchDroidHook(hook hookConfig, home string) error {
-	return patchNestedJSONHook(activeDroidHooksConfigPath(home), hook)
+func patchDroidHook(hook hookConfig, p harnessPaths) error {
+	return patchNestedJSONHook(activeDroidHooksConfigPath(p), hook)
 }
 
-func inspectQwenHook(hook hookConfig, home string) (string, error) {
-	return inspectNestedJSONHook(qwenSettingsPath(home), nativeQwenHook(hook))
+func inspectQwenHook(hook hookConfig, p harnessPaths) (string, error) {
+	return inspectNestedJSONHook(p.Hooks, nativeQwenHook(hook))
 }
 
-func patchQwenHook(hook hookConfig, home string) error {
-	return patchNestedJSONHook(qwenSettingsPath(home), nativeQwenHook(hook))
+func patchQwenHook(hook hookConfig, p harnessPaths) error {
+	return patchNestedJSONHook(p.Hooks, nativeQwenHook(hook))
 }
 
 func nativeQwenHook(hook hookConfig) hookConfig {
@@ -290,28 +292,18 @@ func nativeQwenHook(hook hookConfig) hookConfig {
 	return hook
 }
 
-func codexHooksConfigPath(home string) string {
-	return filepath.Join(home, ".codex", "hooks.json")
-}
-
-func droidHooksConfigPath(home string) string {
-	return filepath.Join(home, ".factory", "hooks.json")
-}
-
-func droidLegacyHooksConfigPath(home string) string {
-	return filepath.Join(home, ".factory", "settings.json")
-}
-
-func activeDroidHooksConfigPath(home string) string {
-	primary := droidHooksConfigPath(home)
-	if hasFile(primary) {
-		return primary
+func activeDroidHooksConfigPath(p harnessPaths) string {
+	if hasFile(p.Hooks) {
+		return p.Hooks
 	}
-	legacy := droidLegacyHooksConfigPath(home)
-	if hasDroidLegacyHooks(legacy) {
+	if legacy := droidLegacyHooksConfigPath(p); hasDroidLegacyHooks(legacy) {
 		return legacy
 	}
-	return primary
+	return p.Hooks
+}
+
+func droidLegacyHooksConfigPath(p harnessPaths) string {
+	return filepath.Join(p.Dir, "settings.json")
 }
 
 func hasDroidLegacyHooks(configPath string) bool {
@@ -367,10 +359,6 @@ func patchNestedJSONHook(configPath string, hook hookConfig) error {
 		return fmt.Errorf("write %s: %w", configPath, err)
 	}
 	return nil
-}
-
-func claudeHooksConfigPath(home string) string {
-	return filepath.Join(home, ".claude", "settings.json")
 }
 
 func inspectClaudeHookMap(raw map[string]interface{}, hook hookConfig) string {
@@ -638,8 +626,8 @@ func hookTimeoutMatches(item map[string]interface{}, timeout int) bool {
 	}
 }
 
-func codexHooksFeatureEnabled(home string) bool {
-	data, err := os.ReadFile(filepath.Join(home, ".codex", "config.toml"))
+func codexHooksFeatureEnabled(configPath string) bool {
+	data, err := os.ReadFile(configPath)
 	if err != nil {
 		return false
 	}
@@ -655,8 +643,7 @@ func codexHooksFeatureEnabled(home string) bool {
 	return parseTOMLBlockValues(block)["hooks"] == "true"
 }
 
-func patchCodexHooksFeature(home string) error {
-	configPath := filepath.Join(home, ".codex", "config.toml")
+func patchCodexHooksFeature(configPath string) error {
 	data, err := os.ReadFile(configPath)
 	content := ""
 	if err != nil {

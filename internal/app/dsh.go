@@ -24,18 +24,6 @@ const (
 // config catalog.
 var dshServerNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
-// dshHome resolves the DeepSeek Harness home, honoring $DSH_HOME.
-func dshHome(home string) string {
-	if env := strings.TrimSpace(os.Getenv("DSH_HOME")); env != "" {
-		return env
-	}
-	return filepath.Join(home, ".dsh")
-}
-
-func dshPatchPath(home string) string {
-	return filepath.Join(dshHome(home), "cordis.patch.yml")
-}
-
 // dshReadsAgentsSkills reports whether dsh's filesystem skill provider already
 // scans tackroom's skills. It reads <agentsHome>/skills, where agentsHome is
 // $DSH_AGENTS_HOME or ~/.agents.
@@ -180,8 +168,7 @@ func dshMCPServerNames(path string) ([]string, error) {
 	return names, nil
 }
 
-func readDSHRow(home string, name string) (dshMCPRow, bool, error) {
-	path := dshPatchPath(home)
+func readDSHRow(path string, name string) (dshMCPRow, bool, error) {
 	doc, err := loadDSHPatch(path)
 	if err != nil {
 		return dshMCPRow{}, false, err
@@ -197,8 +184,8 @@ func readDSHRow(home string, name string) (dshMCPRow, bool, error) {
 	return row, true, nil
 }
 
-func inspectDSHMCPServer(_ mcpTarget, server mcpServerConfig, home string) (string, error) {
-	row, found, err := readDSHRow(home, server.Name)
+func inspectDSHMCPServer(target mcpTarget, server mcpServerConfig, home string) (string, error) {
+	row, found, err := readDSHRow(target.configPath(home), server.Name)
 	if err != nil {
 		if found {
 			return stateDrifted, nil
@@ -219,11 +206,11 @@ func inspectDSHMCPServer(_ mcpTarget, server mcpServerConfig, home string) (stri
 	return stateSynced, nil
 }
 
-func patchDSHMCPServer(_ mcpTarget, server mcpServerConfig, home string) error {
+func patchDSHMCPServer(target mcpTarget, server mcpServerConfig, home string) error {
 	if !dshServerNamePattern.MatchString(server.Name) {
 		return fmt.Errorf("dsh MCP server name %q must match [A-Za-z0-9_-]{1,32}", server.Name)
 	}
-	path := dshPatchPath(home)
+	path := target.configPath(home)
 	doc, err := loadDSHPatch(path)
 	if err != nil {
 		return err
@@ -304,7 +291,7 @@ func dshManagedInsertList(ops *yaml.Node) *yaml.Node {
 }
 
 func readDSHMCPServer(target mcpTarget, name string, home string) (mcpServerConfig, error) {
-	row, found, err := readDSHRow(home, name)
+	row, found, err := readDSHRow(target.configPath(home), name)
 	if err != nil {
 		return mcpServerConfig{}, err
 	}

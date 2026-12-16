@@ -214,7 +214,7 @@ func runSkillList(args []string) error {
 			fmt.Println("  not detected (binary not on PATH)")
 			continue
 		}
-		h := harnessFor(report.Name)
+		h := harnessFor(cfg.agent(report.Name))
 		if h != nil && h.Skills == skillsConfigDriven {
 			if missing := integrationMissing(report); len(missing) > 0 {
 				fmt.Printf("  integration missing: %s\n", displayList(missing))

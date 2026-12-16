@@ -73,18 +73,18 @@ func writeMCPOwnership(home string, owned mcpOwnership) error {
 
 // staleMCPServers lists servers sync wrote for this agent earlier that are no
 // longer wanted there and are still present in its native config.
-func staleMCPServers(agentName string, desired []mcpServerConfig, owned mcpOwnership, home string) ([]string, error) {
+func staleMCPServers(agent agentConfig, desired []mcpServerConfig, owned mcpOwnership, home string) ([]string, error) {
 	wanted := make(map[string]bool, len(desired))
 	for _, server := range desired {
 		wanted[server.Name] = true
 	}
 	var stale []string
-	for _, name := range owned[normalizeAgentName(agentName)] {
+	for _, name := range owned[normalizeAgentName(agent.Name)] {
 		if wanted[name] {
 			continue
 		}
 		// A bare entry inspects as missing only when the name is absent.
-		state, err := inspectMCPServer(agentName, mcpServerConfig{Name: name}, home)
+		state, err := inspectMCPServer(agent, mcpServerConfig{Name: name}, home)
 		if err != nil {
 			return nil, err
 		}
@@ -106,7 +106,7 @@ func claimMatchingMCPServer(cfg config, name string, home string) error {
 	}
 	changed := false
 	for _, agent := range cfg.Agents {
-		if !agent.Enabled || !hasMCPSupport(agent.Name) {
+		if !agent.Enabled || !hasMCPSupport(agent) {
 			continue
 		}
 		key := normalizeAgentName(agent.Name)
@@ -114,7 +114,7 @@ func claimMatchingMCPServer(cfg config, name string, home string) error {
 			if server.Name != name || stringInSlice(name, owned[key]) {
 				continue
 			}
-			if state, err := inspectMCPServer(agent.Name, server, home); err == nil && state == stateSynced {
+			if state, err := inspectMCPServer(agent, server, home); err == nil && state == stateSynced {
 				owned[key] = append(owned[key], name)
 				sort.Strings(owned[key])
 				changed = true
@@ -127,8 +127,8 @@ func claimMatchingMCPServer(cfg config, name string, home string) error {
 	return writeMCPOwnership(home, owned)
 }
 
-func removeMCPServer(agentName string, name string, home string) error {
-	target, err := mcpTargetForHarness(agentName)
+func removeMCPServer(agent agentConfig, name string, home string) error {
+	target, err := mcpTargetForHarness(agent)
 	if err != nil {
 		return err
 	}
@@ -223,8 +223,8 @@ func removeCodexMCPServer(target mcpTarget, name string, home string) error {
 	return nil
 }
 
-func removeDSHMCPServer(_ mcpTarget, name string, home string) error {
-	path := dshPatchPath(home)
+func removeDSHMCPServer(target mcpTarget, name string, home string) error {
+	path := target.configPath(home)
 	doc, err := loadDSHPatch(path)
 	if err != nil {
 		return err

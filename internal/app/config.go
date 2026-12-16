@@ -157,14 +157,26 @@ func validateConfig(cfg *config, home string, expand bool) error {
 	seen := make(map[string]struct{})
 	for i := range cfg.Agents {
 		cfg.Agents[i].Name = normalizeAgentName(cfg.Agents[i].Name)
+		if err := validateAgentHarness(cfg, i, home); err != nil {
+			return err
+		}
 		if expand {
+			if agent := &cfg.Agents[i]; agent.ConfigDir != "" {
+				paths := agent.paths(home)
+				if agent.SkillRoot == "" {
+					agent.SkillRoot = paths.Skills
+				}
+				if agent.AgentRoot == "" {
+					agent.AgentRoot = paths.Roles
+				}
+			}
 			cfg.Agents[i].SkillRoot = expandPath(cfg.Agents[i].SkillRoot, home)
 			cfg.Agents[i].AgentRoot = expandPath(cfg.Agents[i].AgentRoot, home)
 		}
 		if cfg.Agents[i].Name == "" {
 			return errors.New("config agent name cannot be empty")
 		}
-		if cfg.Agents[i].SkillRoot == "" {
+		if cfg.Agents[i].SkillRoot == "" && cfg.Agents[i].ConfigDir == "" {
 			return fmt.Errorf("config agent %s is missing skill_root", cfg.Agents[i].Name)
 		}
 		if _, ok := seen[cfg.Agents[i].Name]; ok {
@@ -187,7 +199,7 @@ func validateConfig(cfg *config, home string, expand bool) error {
 				packages[j] = pkg
 			}
 			cfg.Agents[i].Packages = &packages
-			if cfg.Agents[i].Name != agentPi {
+			if cfg.Agents[i].harnessName() != agentPi {
 				return fmt.Errorf("config agent %s does not support packages", cfg.Agents[i].Name)
 			}
 		}
@@ -201,6 +213,19 @@ func validateConfig(cfg *config, home string, expand bool) error {
 		if cfg.Agents[i].RolePreset != "" && !agentrole.IsValidPreset(cfg.Agents[i].RolePreset) {
 			return fmt.Errorf("config agent %s role_preset %q is unknown (valid: %s)", cfg.Agents[i].Name, cfg.Agents[i].RolePreset, strings.Join(agentrole.PresetNames(), ", "))
 		}
+	}
+
+	// keepMCPTarget settles one name of an MCP agents list. A layer that lists
+	// no agents cannot tell a typo from an entry of the other layer: it keeps
+	// the name, and the merged config (expand) drops it with a warning.
+	keepMCPTarget := func(name string) (keep bool, known bool) {
+		agent := cfg.agent(name)
+		_, configured := seen[name]
+		unregistered := harnessFor(agent) == nil
+		if len(seen) == 0 && unregistered && !expand {
+			return true, true
+		}
+		return hasMCPSupport(agent), configured || len(seen) == 0 || (expand && unregistered)
 	}
 
 	seenExt := make(map[string]struct{})
@@ -266,12 +291,11 @@ func validateConfig(cfg *config, home string, expand bool) error {
 				if agentName == "" {
 					continue
 				}
-				if len(seen) > 0 {
-					if _, ok := seen[agentName]; !ok {
-						return fmt.Errorf("config external_skills repo %q mcp_agents targets unknown agent %q", name, agentName)
-					}
+				keep, known := keepMCPTarget(agentName)
+				if !known {
+					return fmt.Errorf("config external_skills repo %q mcp_agents targets unknown agent %q", name, agentName)
 				}
-				if !hasMCPSupport(agentName) {
+				if !keep {
 					fmt.Fprintf(os.Stderr, "warning: config external_skills repo %q mcp_agents targets agent %q without MCP support; target ignored\n", name, agentName)
 					continue
 				}
@@ -291,7 +315,7 @@ func validateConfig(cfg *config, home string, expand bool) error {
 			return err
 		}
 		// Fail before sync writes anything, not halfway through the agents.
-		if server := cfg.MCPServers[i]; server.URL != "" && mcpServerTargetsAgent(*cfg, server, agentCodex) {
+		if server := cfg.MCPServers[i]; server.URL != "" && mcpServerTargetsHarness(*cfg, server, agentCodex) {
 			if _, err := splitCodexHeaders(server.Headers); err != nil {
 				return fmt.Errorf("config MCP server %s: %w, or leave codex out of its agents list", server.Name, err)
 			}
@@ -303,15 +327,14 @@ func validateConfig(cfg *config, home string, expand bool) error {
 		kept := cfg.MCPServers[i].Agents[:0]
 		for j := range cfg.MCPServers[i].Agents {
 			agentName := normalizeAgentName(cfg.MCPServers[i].Agents[j])
-			if len(seen) > 0 {
-				if _, ok := seen[agentName]; !ok {
-					return fmt.Errorf("config MCP server %s targets unknown agent %q", cfg.MCPServers[i].Name, agentName)
-				}
+			keep, known := keepMCPTarget(agentName)
+			if !known {
+				return fmt.Errorf("config MCP server %s targets unknown agent %q", cfg.MCPServers[i].Name, agentName)
 			}
 			// Legacy configs predate the Pi/OMP split and target "pi" with MCP.
 			// Dropping the target with a warning keeps setup/status/doctor usable
 			// on old configs instead of hard-failing on first contact.
-			if !hasMCPSupport(agentName) {
+			if !keep {
 				hint := ""
 				if agentName == agentPi {
 					hint = ` (if this config predates the Pi/OMP split, rename "pi" to "omp" in tackroom.yaml)`
@@ -611,7 +634,7 @@ func expandPath(path string, home string) string {
 		return home
 	case strings.HasPrefix(path, "~/.kimi-code/") && strings.TrimSpace(os.Getenv("KIMI_CODE_HOME")) != "":
 		// Kimi Code moves its skills and agents directories with $KIMI_CODE_HOME.
-		return filepath.Join(kimiHome(home), strings.TrimPrefix(path, "~/.kimi-code/"))
+		return filepath.Join(harnessDir(agentKimi, home), strings.TrimPrefix(path, "~/.kimi-code/"))
 	case strings.HasPrefix(path, "~/"):
 		return filepath.Join(home, strings.TrimPrefix(path, "~/"))
 	default:
@@ -626,19 +649,20 @@ var legacyAgentNames = map[string]string{
 	"qwen":        agentQwenCode,
 }
 
-// mcpServerTargetsAgent reports whether a server is meant for an agent: named
-// in its agents list, or the list is empty and the agent is enabled.
-func mcpServerTargetsAgent(cfg config, server mcpServerConfig, agent string) bool {
+// mcpServerTargetsHarness reports whether a server is meant for an agent of
+// this harness: named in its agents list, or the list is empty and the agent is
+// enabled.
+func mcpServerTargetsHarness(cfg config, server mcpServerConfig, harness string) bool {
 	if len(server.Agents) > 0 {
 		for _, name := range server.Agents {
-			if normalizeAgentName(name) == agent {
+			if cfg.agent(name).harnessName() == harness {
 				return true
 			}
 		}
 		return false
 	}
-	for _, configured := range cfg.Agents {
-		if configured.Enabled && normalizeAgentName(configured.Name) == agent {
+	for _, configured := range cfg.agentsOf(harness) {
+		if configured.Enabled {
 			return true
 		}
 	}
@@ -687,7 +711,7 @@ func validateAgentSettings(agent agentConfig) error {
 			return fmt.Errorf("config agent %s has an empty settings key %q", agent.Name, key)
 		}
 	}
-	for _, reserved := range settingsManagedKeys[normalizeAgentName(agent.Name)] {
+	for _, reserved := range settingsManagedKeys[agent.harnessName()] {
 		for key := range agent.Settings {
 			if key == reserved || strings.HasPrefix(key, reserved+".") || strings.HasPrefix(reserved, key+".") {
 				return fmt.Errorf("config agent %s settings key %q is managed by tackroom via another surface (%s)", agent.Name, key, reserved)

@@ -237,7 +237,7 @@ func TestDetectInstalledSources(t *testing.T) {
   "docs":{"source":"mintlify/bun.com","sourceType":"mintlify"}}}`))
 
 	var got []string
-	for _, found := range detectInstalledSources(home) {
+	for _, found := range detectInstalledSources(config{}, home) {
 		got = append(got, sourceSlugWithPath(found.Repo, found.Path)+" | "+found.Via)
 	}
 	want := []string{
@@ -248,10 +248,10 @@ func TestDetectInstalledSources(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("detected:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if plugin := matchingClaudePlugin(home, "obra/superpowers", ""); plugin != "superpowers@official" {
+	if plugin := matchingClaudePlugin(agentConfig{Name: agentClaudeCode}.paths(home).Plugins, "obra/superpowers", ""); plugin != "superpowers@official" {
 		t.Fatalf("superpowers should match its Claude plugin, got %q", plugin)
 	}
-	if plugin := matchingClaudePlugin(home, "anthropics/claude-plugins-official", "plugins/other"); plugin != "" {
+	if plugin := matchingClaudePlugin(agentConfig{Name: agentClaudeCode}.paths(home).Plugins, "anthropics/claude-plugins-official", "plugins/other"); plugin != "" {
 		t.Fatalf("a different path in the same repo is not the same plugin, got %q", plugin)
 	}
 }

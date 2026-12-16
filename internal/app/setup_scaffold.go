@@ -156,30 +156,22 @@ func writeSetupConfig(configPath string, cfg config, home string) error {
 	return err
 }
 
+// setupHarnesses lists the harnesses setup detects, in the order it writes them.
+var setupHarnesses = []string{
+	agentClaudeCode, agentCodex, agentDroid, agentOMP, agentOpenCode, agentPi, agentQwenCode, agentCursor,
+	agentDevin, agentGemini, agentCopilot, agentGrok, agentDSH, agentAgy, agentKimi,
+}
+
 func defaultAgentConfigs() []agentConfig {
-	return []agentConfig{
-		{Name: agentClaudeCode, Enabled: true, SkillRoot: "~/.claude/skills", AgentRoot: "~/.claude/agents", Detect: "claude"},
-		{Name: agentCodex, Enabled: true, SkillRoot: "~/.codex/skills", AgentRoot: "~/.codex/agents", Detect: "codex"},
-		{Name: agentDroid, Enabled: true, SkillRoot: "~/.factory/skills", AgentRoot: "~/.factory/droids", Detect: "droid"},
-		{Name: agentOMP, Enabled: true, SkillRoot: "~/.omp/agent/skills", AgentRoot: "~/.omp/agent/agents", Detect: "omp"},
-		{Name: agentOpenCode, Enabled: true, SkillRoot: "~/.config/opencode/skills", AgentRoot: "~/.config/opencode/agents", Detect: "opencode"},
-		{Name: agentPi, Enabled: true, SkillRoot: "~/.pi/agent/skills", AgentRoot: "~/.pi/agent/agents", Detect: "pi"},
-		{Name: agentQwenCode, Enabled: true, SkillRoot: "~/.qwen/skills", AgentRoot: "~/.qwen/agents", Detect: "qwen"},
-		{Name: agentCursor, Enabled: true, SkillRoot: "~/.cursor/skills", AgentRoot: "~/.cursor/agents", Detect: "cursor-agent"},
-		{Name: agentDevin, Enabled: true, SkillRoot: "~/.config/devin/skills", Detect: "devin"},
-		{Name: agentGemini, Enabled: true, SkillRoot: "~/.gemini/skills", AgentRoot: "~/.gemini/agents", Detect: "gemini"},
-		{Name: agentCopilot, Enabled: true, SkillRoot: "~/.copilot/skills", AgentRoot: "~/.copilot/agents", Detect: "copilot"},
-		{Name: agentGrok, Enabled: true, SkillRoot: "~/.grok/skills", AgentRoot: "~/.grok/agents", Detect: "grok"},
-		{Name: agentDSH, Enabled: true, SkillRoot: "~/.dsh/skills", Detect: "dsh"},
-		{Name: agentAgy, Enabled: true, SkillRoot: "~/.gemini/config/skills", AgentRoot: "~/.gemini/config/agents", Detect: "agy"},
-		{Name: agentKimi, Enabled: true, SkillRoot: "~/.kimi-code/skills", AgentRoot: "~/.kimi-code/agents", Detect: "kimi"},
+	agents := make([]agentConfig, 0, len(setupHarnesses))
+	for _, harness := range setupHarnesses {
+		agents = append(agents, defaultAgentConfig(harness))
 	}
+	return agents
 }
 
 func setupSelectableAgentConfigs() []agentConfig {
-	agents := append([]agentConfig{}, defaultAgentConfigs()...)
-	agents = append(agents, agentConfig{Name: agentAmp, Enabled: true, SkillRoot: tackroomSkillsPathValue, Detect: "amp"})
-	return agents
+	return append(defaultAgentConfigs(), defaultAgentConfig(agentAmp))
 }
 
 func detectDefaultAgents(override string) ([]agentConfig, error) {
@@ -229,6 +221,10 @@ func upsertSetupAgents(cfg *config, detected []agentConfig) {
 	for _, agent := range detected {
 		if i, ok := index[agent.Name]; ok {
 			cfg.Agents[i].Enabled = true
+			if cfg.Agents[i].ConfigDir != "" {
+				// Its roots come from config_dir, not from the defaults.
+				continue
+			}
 			if strings.TrimSpace(cfg.Agents[i].SkillRoot) == "" {
 				cfg.Agents[i].SkillRoot = agent.SkillRoot
 			}
@@ -307,7 +303,7 @@ func scanNativeSkills(agent agentConfig, canonicalSkills string) ([]nativeSkillC
 }
 
 func scanNativeRoles(agent agentConfig, canonicalAgents string) ([]nativeRoleCandidate, error) {
-	h := harnessFor(agent.Name)
+	h := harnessFor(agent)
 	if h == nil || h.roles == nil {
 		return nil, nil
 	}
@@ -340,7 +336,7 @@ func scanNativeRoles(agent agentConfig, canonicalAgents string) ([]nativeRoleCan
 		}
 		name := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(entry.Name(), h.roles.Extension())))
 		candidate := nativeRoleCandidate{nativeImportCandidate: nativeImportCandidate{Name: name, Origin: agent.Name, Path: path}, TargetName: name, Data: append([]byte(nil), data...)}
-		switch agent.Name {
+		switch agent.harnessName() {
 		case agentCodex:
 			candidate.Convert = func() ([]byte, error) { return convertCodexRoleTOMLToMarkdown(path, data) }
 		default:
@@ -352,10 +348,10 @@ func scanNativeRoles(agent agentConfig, canonicalAgents string) ([]nativeRoleCan
 }
 
 func scanNativeMCP(agent agentConfig, cfg config, home string) ([]nativeMCPCandidate, error) {
-	if !hasMCPSupport(agent.Name) {
+	if !hasMCPSupport(agent) {
 		return nil, nil
 	}
-	names, err := nativeMCPServerNames(agent.Name, home)
+	names, err := nativeMCPServerNames(agent, home)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +364,7 @@ func scanNativeMCP(agent agentConfig, cfg config, home string) ([]nativeMCPCandi
 		if _, ok := existing[name]; ok {
 			continue
 		}
-		server, err := readNativeMCPServer(agent.Name, name, home)
+		server, err := readNativeMCPServer(agent, name, home)
 		if err != nil {
 			continue
 		}
@@ -439,8 +435,8 @@ func isSensitiveMCPArgumentName(name string) bool {
 	}
 }
 
-func nativeMCPServerNames(agentName string, home string) ([]string, error) {
-	target, err := mcpTargetForHarness(agentName)
+func nativeMCPServerNames(agent agentConfig, home string) ([]string, error) {
+	target, err := mcpTargetForHarness(agent)
 	if err != nil {
 		return nil, nil
 	}
@@ -456,7 +452,7 @@ func nativeMCPServerNames(agentName string, home string) ([]string, error) {
 	if strings.HasSuffix(path, ".toml") {
 		return codexMCPServerNames(string(data)), nil
 	}
-	if agentName == agentDSH {
+	if agent.harnessName() == agentDSH {
 		return dshMCPServerNames(path)
 	}
 	var raw map[string]interface{}
@@ -464,7 +460,7 @@ func nativeMCPServerNames(agentName string, home string) ([]string, error) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	var entry map[string]interface{}
-	if agentName == agentClaudeCode {
+	if agent.harnessName() == agentClaudeCode {
 		entry, _ = asMap(raw[target.rootKey])
 		if len(entry) == 0 {
 			entry, _ = claudeProjectMCPMap(raw)

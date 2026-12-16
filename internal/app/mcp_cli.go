@@ -154,7 +154,7 @@ func runMCPAdd(args []string) error {
 	if server.URL != "" {
 		var skipped []string
 		for _, agent := range targetAgents {
-			if !hasRemoteMCPSupport(agent) {
+			if !hasRemoteMCPSupport(cfg.agent(agent)) {
 				skipped = append(skipped, agent)
 			}
 		}
@@ -222,7 +222,7 @@ func runMCPImport(args []string) error {
 	if err != nil {
 		return fmt.Errorf("resolve home: %w", err)
 	}
-	server, err := readNativeMCPServer(importAgent, name, home)
+	server, err := readNativeMCPServer(cfg.agent(importAgent), name, home)
 	if err != nil {
 		return err
 	}
@@ -365,7 +365,7 @@ func resolveMCPAgents(cfg config, agentsCSV string) ([]string, error) {
 	var agents []string
 	for _, agent := range cfg.Agents {
 		name := normalizeAgentName(agent.Name)
-		if hasMCPSupport(name) {
+		if hasMCPSupport(agent) {
 			agents = append(agents, name)
 		}
 	}
@@ -386,7 +386,7 @@ func validateConfiguredMCPAgent(cfg config, name string) error {
 	if !found {
 		return fmt.Errorf("unknown agent %q", name)
 	}
-	if !hasMCPSupport(name) {
+	if !hasMCPSupport(cfg.agent(name)) {
 		return fmt.Errorf("unsupported MCP target agent %q", name)
 	}
 	return nil
