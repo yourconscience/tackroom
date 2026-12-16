@@ -56,7 +56,19 @@ func loadConfig(repoRoot string, home string, overridePath string) (config, erro
 }
 
 func mergeConfig(base *config, overlay config) {
-	base.Agents = mergeByKey(base.Agents, overlay.Agents, func(a agentConfig) string { return normalizeAgentName(a.Name) })
+	// An overlay entry replaces the shared one, but stays the same target: it
+	// keeps the harness and folder it does not name.
+	agents := append([]agentConfig(nil), overlay.Agents...)
+	for i := range agents {
+		shared := base.agent(agents[i].Name)
+		if agents[i].Harness == "" {
+			agents[i].Harness = shared.Harness
+		}
+		if agents[i].ConfigDir == "" {
+			agents[i].ConfigDir = shared.ConfigDir
+		}
+	}
+	base.Agents = mergeByKey(base.Agents, agents, func(a agentConfig) string { return normalizeAgentName(a.Name) })
 	base.ExternalSkills = mergeByKey(base.ExternalSkills, overlay.ExternalSkills, sourceName)
 	base.MCPServers = mergeByKey(base.MCPServers, overlay.MCPServers, func(s mcpServerConfig) string { return strings.TrimSpace(s.Name) })
 	base.Hooks = mergeByKey(base.Hooks, overlay.Hooks, func(h hookConfig) string { return strings.TrimSpace(h.Name) })
@@ -157,21 +169,11 @@ func validateConfig(cfg *config, home string, expand bool) error {
 	seen := make(map[string]struct{})
 	for i := range cfg.Agents {
 		cfg.Agents[i].Name = normalizeAgentName(cfg.Agents[i].Name)
-		if err := validateAgentHarness(cfg, i, home); err != nil {
+		if err := validateAgentHarness(cfg, i, home, expand); err != nil {
 			return err
 		}
 		if expand {
-			if agent := &cfg.Agents[i]; agent.ConfigDir != "" {
-				paths := agent.paths(home)
-				if agent.SkillRoot == "" {
-					agent.SkillRoot = paths.Skills
-				}
-				if agent.AgentRoot == "" {
-					agent.AgentRoot = paths.Roles
-				}
-			}
-			cfg.Agents[i].SkillRoot = expandPath(cfg.Agents[i].SkillRoot, home)
-			cfg.Agents[i].AgentRoot = expandPath(cfg.Agents[i].AgentRoot, home)
+			cfg.Agents[i] = cfg.settled(cfg.Agents[i], home)
 		}
 		if cfg.Agents[i].Name == "" {
 			return errors.New("config agent name cannot be empty")

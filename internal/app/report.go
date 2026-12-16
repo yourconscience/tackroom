@@ -54,7 +54,7 @@ func renderReport(applied bool, repoReport repoLinkReport, reports []agentReport
 	labelWidth := 0
 	for i, report := range reports {
 		if report.Detected && report.Error == "" {
-			blocks[i] = harnessRows(report, harnessFor(cfg.agent(report.Name)), applied)
+			blocks[i] = harnessRows(report, integrationNote(cfg.agent(report.Name), home), applied)
 			labelWidth = max(labelWidth, labelWidthOf(blocks[i]))
 		}
 	}
@@ -364,7 +364,7 @@ func harnessState(r agentReport) string {
 
 // harnessRows lists everything sync knows about one detected harness: roots,
 // every managed item, this run's changes, and each problem bucket.
-func harnessRows(r agentReport, h *harness, applied bool) []field {
+func harnessRows(r agentReport, note string, applied bool) []field {
 	var rows []field
 	if r.RootPath != "" {
 		rows = append(rows, field{label: "root doc", value: rootDocLine(r)})
@@ -373,8 +373,8 @@ func harnessRows(r agentReport, h *harness, applied bool) []field {
 	if r.AgentRoot != "" {
 		rows = append(rows, field{label: "agent root", value: ui.Dim.Render(r.AgentRoot)})
 	}
-	if h != nil && h.IntegrationNote != "" {
-		rows = append(rows, field{label: "integration", value: ui.Dim.Render(h.IntegrationNote)})
+	if note != "" {
+		rows = append(rows, field{label: "integration", value: ui.Dim.Render(note)})
 	}
 
 	rows = append(rows, managedRows(r)...)
@@ -778,8 +778,8 @@ func writeHarnessStatus(b *strings.Builder, report agentReport, repoRoot string,
 			rows = append(rows, field{label: "agent root", value: ui.Dim.Render(report.AgentRoot)})
 		}
 	}
-	if h := harnessFor(cfg.agent(report.Name)); h != nil && h.IntegrationNote != "" {
-		rows = append(rows, field{label: "integration", value: ui.Dim.Render(h.IntegrationNote)})
+	if note := integrationNote(cfg.agent(report.Name), home); note != "" {
+		rows = append(rows, field{label: "integration", value: ui.Dim.Render(note)})
 	}
 	if report.RootPath != "" {
 		rows = append(rows, field{label: "root doc", value: rootDocLine(report)})

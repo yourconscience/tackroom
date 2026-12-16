@@ -90,14 +90,13 @@ func runSetup(opts runOptions) error {
 	if err != nil {
 		return err
 	}
-	detected, err := detectDefaultAgents(opts.Agents)
+	detected, err := setupTargets(&cfg, opts.Agents, home)
 	if err != nil {
 		return err
 	}
 	if len(detected) == 0 {
 		return errors.New("no supported agents detected on PATH")
 	}
-	upsertSetupAgents(&cfg, detected)
 
 	// --json and --dry-run must exit before any mutation.
 	planned := setupPlannedActions(opts)

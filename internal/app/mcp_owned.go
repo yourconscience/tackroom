@@ -18,6 +18,16 @@ import (
 // and sync removes it. Servers tackroom never wrote are never touched.
 type mcpOwnership map[string][]string
 
+// mcpOwnershipKey names an agent's servers in the record. A moved config folder
+// is part of it, so a claim never carries over to another folder's servers.
+func mcpOwnershipKey(agent agentConfig, home string) string {
+	key := normalizeAgentName(agent.Name)
+	if agent.moved(home) {
+		key += "@" + agent.paths(home).Dir
+	}
+	return key
+}
+
 func mcpOwnershipPath(home string) string {
 	return filepath.Join(tackroomStateDir(home), "mcp-servers.json")
 }
@@ -79,7 +89,7 @@ func staleMCPServers(agent agentConfig, desired []mcpServerConfig, owned mcpOwne
 		wanted[server.Name] = true
 	}
 	var stale []string
-	for _, name := range owned[normalizeAgentName(agent.Name)] {
+	for _, name := range owned[mcpOwnershipKey(agent, home)] {
 		if wanted[name] {
 			continue
 		}
@@ -109,7 +119,7 @@ func claimMatchingMCPServer(cfg config, name string, home string) error {
 		if !agent.Enabled || !hasMCPSupport(agent) {
 			continue
 		}
-		key := normalizeAgentName(agent.Name)
+		key := mcpOwnershipKey(agent, home)
 		for _, server := range desiredMCPServersForAgent(cfg, agent.Name) {
 			if server.Name != name || stringInSlice(name, owned[key]) {
 				continue

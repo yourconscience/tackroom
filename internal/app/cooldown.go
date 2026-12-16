@@ -382,7 +382,7 @@ func gatePackages(cfg *config, selected []agentConfig, repoRoot, home string, op
 		if agent.Packages == nil {
 			continue
 		}
-		actual, _, _ := readPiPackages(home)
+		actual, _, _ := readPiPackages(agent.paths(home).Settings)
 		var kept []string
 		for _, spec := range *agent.Packages {
 			r, ok := piPackageReference(spec, agent.Name)

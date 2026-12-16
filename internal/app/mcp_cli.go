@@ -222,7 +222,11 @@ func runMCPImport(args []string) error {
 	if err != nil {
 		return fmt.Errorf("resolve home: %w", err)
 	}
-	server, err := readNativeMCPServer(cfg.agent(importAgent), name, home)
+	native, err := withNativeDirs(cfg, path, home)
+	if err != nil {
+		return err
+	}
+	server, err := readNativeMCPServer(native.agent(importAgent), name, home)
 	if err != nil {
 		return err
 	}
@@ -303,7 +307,11 @@ func runMCPRemove(args []string) error {
 	// Claim the native copies that still match this definition (for example
 	// written by a release that did not track ownership), so the next sync
 	// removes them too.
-	if err := claimMatchingMCPServer(cfg, name, home); err != nil {
+	native, err := withNativeDirs(cfg, path, home)
+	if err != nil {
+		return err
+	}
+	if err := claimMatchingMCPServer(native, name, home); err != nil {
 		return err
 	}
 	cfg.MCPServers = servers
@@ -329,6 +337,20 @@ func loadEditableMCPConfig(overridePath string) (config, string, error) {
 		return config{}, "", err
 	}
 	return doc.shared, doc.sharedPath, nil
+}
+
+// withNativeDirs returns the shared config with each agent's folder as it is on
+// this machine: tackroom.local.yaml can move one.
+func withNativeDirs(shared config, path string, home string) (config, error) {
+	effective, err := loadConfig("", home, path)
+	if err != nil {
+		return config{}, err
+	}
+	shared.Agents = append([]agentConfig(nil), shared.Agents...)
+	for i := range shared.Agents {
+		shared.Agents[i].ConfigDir = effective.agent(shared.Agents[i].Name).ConfigDir
+	}
+	return shared, nil
 }
 
 func writeEditableMCPConfig(path string, cfg config) error {

@@ -154,7 +154,7 @@ func (cfg config) agentsOf(harness string) []agentConfig {
 // moved reports whether config_dir points away from the harness's own default
 // folder, so the harness needs DirEnv to find it.
 func (a agentConfig) moved(home string) bool {
-	return a.ConfigDir != "" && filepath.Clean(expandPath(a.ConfigDir, home)) != expandPath(defaultHarnessPaths[a.harnessName()].Dir, home)
+	return a.ConfigDir != "" && homePath(a.ConfigDir, home) != homePath(defaultHarnessPaths[a.harnessName()].Dir, home)
 }
 
 // paths returns the agent's paths made absolute.
@@ -162,7 +162,7 @@ func (a agentConfig) paths(home string) harnessPaths {
 	p := defaultHarnessPaths[a.harnessName()]
 	dir := harnessDir(a.harnessName(), home)
 	if a.ConfigDir != "" {
-		dir = filepath.Clean(expandPath(a.ConfigDir, home))
+		dir = homePath(a.ConfigDir, home)
 	}
 	if a.moved(home) && p.MovedMCP != "" {
 		p.MCP = p.MovedMCP
@@ -172,7 +172,7 @@ func (a agentConfig) paths(home string) harnessPaths {
 		switch {
 		case *path == "":
 		case strings.HasPrefix(*path, "~/"):
-			*path = expandPath(*path, home)
+			*path = homePath(*path, home)
 		default:
 			*path = filepath.Join(dir, *path)
 		}
@@ -188,7 +188,50 @@ func harnessDir(harness string, home string) string {
 			return filepath.Join(env, p.FollowSub)
 		}
 	}
-	return expandPath(p.Dir, home)
+	return homePath(p.Dir, home)
+}
+
+// homePath makes a ~ path absolute and cleans it. Unlike expandPath it follows
+// no harness variable: config_dir says where the folder is.
+func homePath(path string, home string) string {
+	if rest, ok := strings.CutPrefix(path+"/", "~/"); ok {
+		return filepath.Join(home, rest)
+	}
+	return filepath.Clean(path)
+}
+
+// settled returns the entry with the folder and roots it ends up with.
+//
+// In a session of a second account the harness's variable names that account's
+// folder. An entry without config_dir then keeps the usual folder instead of
+// following the variable into the other entry's.
+//
+// With config_dir, roots that are unset or still the harness's usual ones, as
+// setup writes them, move along: the harness would not read the old ones.
+func (cfg config) settled(agent agentConfig, home string) agentConfig {
+	harness := agent.harnessName()
+	defaults := defaultHarnessPaths[harness]
+	if agent.ConfigDir == "" && defaults.FollowEnv != "" {
+		for _, other := range cfg.agentsOf(harness) {
+			if other.moved(home) && other.paths(home).Dir == harnessDir(harness, home) {
+				agent.ConfigDir = defaults.Dir
+			}
+		}
+	}
+	if agent.ConfigDir == "" {
+		agent.SkillRoot, agent.AgentRoot = expandPath(agent.SkillRoot, home), expandPath(agent.AgentRoot, home)
+		return agent
+	}
+	root := func(set, usual, moved string) string {
+		if set == "" || homePath(set, home) == homePath(usual, home) {
+			return moved
+		}
+		return homePath(set, home)
+	}
+	paths, usual := agent.paths(home), defaultAgentConfig(harness)
+	agent.SkillRoot = root(agent.SkillRoot, usual.SkillRoot, paths.Skills)
+	agent.AgentRoot = root(agent.AgentRoot, usual.AgentRoot, paths.Roles)
+	return agent
 }
 
 // defaultAgentConfig is the entry setup writes for a harness.
@@ -203,20 +246,22 @@ func defaultAgentConfig(harness string) agentConfig {
 	return agentConfig{Name: harness, Enabled: true, SkillRoot: inDir(p.Skills), AgentRoot: inDir(p.Roles), Detect: p.Detect}
 }
 
-// validateAgentHarness checks `harness` and `config_dir` of cfg.Agents[i].
-// Entries of one harness must each have a folder of their own.
-func validateAgentHarness(cfg *config, i int, home string) error {
+// validateAgentHarness checks `harness` and `config_dir` of cfg.Agents[i]. An
+// entry with config_dir must have a folder and roots of its own. Before the
+// local overlay is merged, an entry there can leave out the harness it is of.
+func validateAgentHarness(cfg *config, i int, home string, merged bool) error {
 	agent := &cfg.Agents[i]
 	agent.Harness = normalizeAgentName(agent.Harness)
 	agent.ConfigDir = strings.TrimSpace(agent.ConfigDir)
 	for _, other := range cfg.Agents[:i] {
-		if other.harnessName() != agent.harnessName() || other.ConfigDir == "" && agent.ConfigDir == "" {
+		if other.ConfigDir == "" && agent.ConfigDir == "" {
 			continue
 		}
+		mine, theirs := cfg.settled(*agent, home), cfg.settled(other, home)
 		for _, pair := range [][3]string{
-			{"config_dir", agent.paths(home).Dir, other.paths(home).Dir},
-			{"skill_root", expandPath(agent.SkillRoot, home), expandPath(other.SkillRoot, home)},
-			{"agent_root", expandPath(agent.AgentRoot, home), expandPath(other.AgentRoot, home)},
+			{"config_dir", mine.paths(home).Dir, theirs.paths(home).Dir},
+			{"skill_root", mine.SkillRoot, theirs.SkillRoot},
+			{"agent_root", mine.AgentRoot, theirs.AgentRoot},
 		} {
 			if pair[1] != "" && (pair[1] == pair[2] || sameResolvedPath(pair[1], pair[2])) {
 				return fmt.Errorf("config agents %s and %s both use %s; give each its own %s", other.Name, agent.Name, pair[1], pair[0])
@@ -227,6 +272,9 @@ func validateAgentHarness(cfg *config, i int, home string) error {
 		return nil
 	}
 	paths, ok := defaultHarnessPaths[agent.harnessName()]
+	if !ok && agent.Harness == "" && !merged {
+		return nil
+	}
 	if !ok {
 		return fmt.Errorf("config agent %s names unknown harness %q", agent.Name, agent.harnessName())
 	}
@@ -242,7 +290,7 @@ func validateAgentHarness(cfg *config, i int, home string) error {
 	if paths.DirEnv == "" {
 		return fmt.Errorf("config agent %s: config_dir is not supported for %s, which has no setting tackroom knows that moves its config folder", agent.Name, agent.harnessName())
 	}
-	if !filepath.IsAbs(expandPath(agent.ConfigDir, home)) {
+	if !filepath.IsAbs(homePath(agent.ConfigDir, home)) {
 		return fmt.Errorf("config agent %s: config_dir %q must be an absolute path or start with ~/", agent.Name, agent.ConfigDir)
 	}
 	return nil

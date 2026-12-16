@@ -142,7 +142,7 @@ func applyAgentMCPChanges(reports []agentReport, cfg config, home string, owned 
 		if !report.Detected || !hasMCPSupport(agent) {
 			continue
 		}
-		key := normalizeAgentName(report.Name)
+		key := mcpOwnershipKey(agent, home)
 		servers := desiredMCPServersForAgent(cfg, report.Name)
 		byName := make(map[string]mcpServerConfig, len(servers))
 		for _, server := range servers {

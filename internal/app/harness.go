@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/yourconscience/tackroom/internal/agentrole"
@@ -534,6 +535,19 @@ func harnessDisplayName(agent agentConfig) string {
 		return h.DisplayName + " (" + agent.Name + ")"
 	}
 	return h.DisplayName
+}
+
+// integrationNote is the harness's note, naming the agent's own folder when
+// config_dir moves it.
+func integrationNote(agent agentConfig, home string) string {
+	h := harnessFor(agent)
+	if h == nil {
+		return ""
+	}
+	if agent.moved(home) {
+		return strings.ReplaceAll(h.IntegrationNote, defaultHarnessPaths[agent.harnessName()].Dir+"/", displayPath(agent.paths(home).Dir, home)+"/")
+	}
+	return h.IntegrationNote
 }
 
 // mcpTargetForHarness returns the MCP target from the harness registry, aimed

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -207,6 +208,55 @@ func detectDefaultAgents(override string) ([]agentConfig, error) {
 	for _, agent := range defaults {
 		if isDetected(agent) {
 			detected = append(detected, agent)
+		}
+	}
+	return detected, nil
+}
+
+// setupTargets returns the entries setup works on and records them in cfg:
+// each detected harness, and each entry with a name of its own, such as
+// claude-work. A harness configured only under such names gets no new entry
+// unless --agents asks for it.
+func setupTargets(cfg *config, override string, home string) ([]agentConfig, error) {
+	var builtin []string
+	named := map[string]bool{}
+	for _, part := range strings.Split(override, ",") {
+		if agent := cfg.agent(part); normalizeAgentName(agent.Name) != agent.harnessName() {
+			named[normalizeAgentName(agent.Name)] = true
+		} else if agent.Name != "" {
+			builtin = append(builtin, agent.Name)
+		}
+	}
+	var detected []agentConfig
+	if len(builtin) > 0 || len(named) == 0 {
+		found, err := detectDefaultAgents(strings.Join(builtin, ","))
+		if err != nil {
+			return nil, err
+		}
+		for _, agent := range found {
+			entries := cfg.agentsOf(agent.Name)
+			isNamed := func(entry agentConfig) bool { return normalizeAgentName(entry.Name) == agent.Name }
+			if len(builtin) > 0 || len(entries) == 0 || slices.ContainsFunc(entries, isNamed) {
+				detected = append(detected, agent)
+			}
+		}
+	}
+	upsertSetupAgents(cfg, detected)
+	for i, agent := range detected {
+		if entry := cfg.agent(agent.Name); entry.ConfigDir != "" {
+			detected[i] = cfg.settled(entry, home)
+		}
+	}
+	for i := range cfg.Agents {
+		agent := &cfg.Agents[i]
+		if agent.Name == agent.harnessName() || !isDetected(*agent) {
+			continue
+		}
+		if named[agent.Name] {
+			agent.Enabled = true
+		}
+		if named[agent.Name] || (agent.Enabled && strings.TrimSpace(override) == "") {
+			detected = append(detected, cfg.settled(*agent, home))
 		}
 	}
 	return detected, nil
