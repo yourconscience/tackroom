@@ -207,10 +207,11 @@ func runMCPImport(args []string) error {
 	if name == "" {
 		return errors.New("MCP name cannot be empty")
 	}
-	cfg, path, err := loadEditableMCPConfig(*configPath)
+	doc, err := openEditableMCPConfig(*configPath)
 	if err != nil {
 		return err
 	}
+	cfg, path := doc.shared, doc.sharedPath
 	if err := validateConfiguredMCPAgent(cfg, importAgent); err != nil {
 		return err
 	}
@@ -222,11 +223,7 @@ func runMCPImport(args []string) error {
 	if err != nil {
 		return fmt.Errorf("resolve home: %w", err)
 	}
-	native, err := withNativeDirs(cfg, path, home)
-	if err != nil {
-		return err
-	}
-	server, err := readNativeMCPServer(native.agent(importAgent), name, home)
+	server, err := readNativeMCPServer(withNativeDirs(doc).agent(importAgent), name, home)
 	if err != nil {
 		return err
 	}
@@ -283,10 +280,11 @@ func runMCPRemove(args []string) error {
 		return errors.New("usage: tackroom mcp remove <name>")
 	}
 	name = strings.TrimSpace(name)
-	cfg, path, err := loadEditableMCPConfig(*configPath)
+	doc, err := openEditableMCPConfig(*configPath)
 	if err != nil {
 		return err
 	}
+	cfg, path := doc.shared, doc.sharedPath
 	removed := false
 	// A fresh slice: cfg.MCPServers is still read by the claim below.
 	servers := make([]mcpServerConfig, 0, len(cfg.MCPServers))
@@ -307,11 +305,7 @@ func runMCPRemove(args []string) error {
 	// Claim the native copies that still match this definition (for example
 	// written by a release that did not track ownership), so the next sync
 	// removes them too.
-	native, err := withNativeDirs(cfg, path, home)
-	if err != nil {
-		return err
-	}
-	if err := claimMatchingMCPServer(native, name, home); err != nil {
+	if err := claimMatchingMCPServer(withNativeDirs(doc), name, home); err != nil {
 		return err
 	}
 	cfg.MCPServers = servers
@@ -324,33 +318,34 @@ func runMCPRemove(args []string) error {
 }
 
 func loadEditableMCPConfig(overridePath string) (config, string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return config{}, "", fmt.Errorf("resolve home: %w", err)
-	}
-	path, err := resolveConfigPath(overridePath, home)
-	if err != nil {
-		return config{}, "", err
-	}
-	doc, err := newConfigDocument(path, home)
+	doc, err := openEditableMCPConfig(overridePath)
 	if err != nil {
 		return config{}, "", err
 	}
 	return doc.shared, doc.sharedPath, nil
 }
 
+func openEditableMCPConfig(overridePath string) (*configDocument, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("resolve home: %w", err)
+	}
+	path, err := resolveConfigPath(overridePath, home)
+	if err != nil {
+		return nil, err
+	}
+	return newConfigDocument(path, home)
+}
+
 // withNativeDirs returns the shared config with each agent's folder as it is on
 // this machine: tackroom.local.yaml can move one.
-func withNativeDirs(shared config, path string, home string) (config, error) {
-	effective, err := loadConfig("", home, path)
-	if err != nil {
-		return config{}, err
-	}
+func withNativeDirs(doc *configDocument) config {
+	shared := doc.shared
 	shared.Agents = append([]agentConfig(nil), shared.Agents...)
 	for i := range shared.Agents {
-		shared.Agents[i].ConfigDir = effective.agent(shared.Agents[i].Name).ConfigDir
+		shared.Agents[i].ConfigDir = doc.effective.agent(shared.Agents[i].Name).ConfigDir
 	}
-	return shared, nil
+	return shared
 }
 
 func writeEditableMCPConfig(path string, cfg config) error {

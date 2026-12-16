@@ -216,8 +216,8 @@ func detectDefaultAgents(override string) ([]agentConfig, error) {
 // setupTargets returns the entries setup works on and records them in cfg:
 // each detected harness, and each entry with a name of its own, such as
 // claude-work. A harness configured only under such names gets no new entry
-// unless --agents asks for it.
-func setupTargets(cfg *config, override string, home string) ([]agentConfig, error) {
+// unless --agents asks for it. merged is cfg with the local overlay.
+func setupTargets(cfg *config, merged config, override string, home string) ([]agentConfig, error) {
 	var builtin []string
 	named := map[string]bool{}
 	for _, part := range strings.Split(override, ",") {
@@ -228,7 +228,7 @@ func setupTargets(cfg *config, override string, home string) ([]agentConfig, err
 		}
 	}
 	var detected []agentConfig
-	if len(builtin) > 0 || len(named) == 0 {
+	if len(builtin) > 0 || strings.TrimSpace(override) == "" {
 		found, err := detectDefaultAgents(strings.Join(builtin, ","))
 		if err != nil {
 			return nil, err
@@ -243,8 +243,8 @@ func setupTargets(cfg *config, override string, home string) ([]agentConfig, err
 	}
 	upsertSetupAgents(cfg, detected)
 	for i, agent := range detected {
-		if entry := cfg.agent(agent.Name); entry.ConfigDir != "" {
-			detected[i] = cfg.settled(entry, home)
+		if entry := merged.settled(merged.agent(agent.Name), home); entry.ConfigDir != "" {
+			detected[i] = entry
 		}
 	}
 	for i := range cfg.Agents {
@@ -255,8 +255,9 @@ func setupTargets(cfg *config, override string, home string) ([]agentConfig, err
 		if named[agent.Name] {
 			agent.Enabled = true
 		}
-		if named[agent.Name] || (agent.Enabled && strings.TrimSpace(override) == "") {
-			detected = append(detected, cfg.settled(*agent, home))
+		entry := merged.agent(agent.Name)
+		if named[agent.Name] || (entry.Enabled && strings.TrimSpace(override) == "") {
+			detected = append(detected, merged.settled(entry, home))
 		}
 	}
 	return detected, nil

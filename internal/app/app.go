@@ -32,6 +32,9 @@ type config struct {
 	// them and writes nothing new. Set by gatePackages; never from YAML.
 	cooldownMCP  map[string]bool
 	cooldownHome string
+	// isOverlay marks a tackroom.local.yaml that is not merged yet. Set by
+	// decodeConfigDocument; never from YAML.
+	isOverlay bool
 	// configuredSources is every external source as configured, set by
 	// applyStatusGates where ExternalSkills drops the ones in cooldown or blocked
 	// that are not held at their pin, so the status lock check still counts

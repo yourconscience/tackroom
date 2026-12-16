@@ -217,17 +217,19 @@ func validateConfig(cfg *config, home string, expand bool) error {
 		}
 	}
 
-	// keepMCPTarget settles one name of an MCP agents list. A layer that lists
-	// no agents cannot tell a typo from an entry of the other layer: it keeps
-	// the name, and the merged config (expand) drops it with a warning.
+	// keepMCPTarget settles one name of an MCP agents list. The local overlay,
+	// or a file without agents, cannot tell which harness a name is of when the
+	// other file says so: it keeps the name, and the merged config (expand)
+	// drops it with a warning if it still has no MCP support.
 	keepMCPTarget := func(name string) (keep bool, known bool) {
 		agent := cfg.agent(name)
-		_, configured := seen[name]
+		_, known = seen[name]
+		known = known || len(seen) == 0
 		unregistered := harnessFor(agent) == nil
-		if len(seen) == 0 && unregistered && !expand {
-			return true, true
+		if unregistered && !expand && (cfg.isOverlay || len(seen) == 0) {
+			return true, known
 		}
-		return hasMCPSupport(agent), configured || len(seen) == 0 || (expand && unregistered)
+		return hasMCPSupport(agent), known || (unregistered && expand)
 	}
 
 	seenExt := make(map[string]struct{})

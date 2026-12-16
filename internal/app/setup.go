@@ -90,7 +90,13 @@ func runSetup(opts runOptions) error {
 	if err != nil {
 		return err
 	}
-	detected, err := setupTargets(&cfg, opts.Agents, home)
+	// The folders are this machine's: tackroom.local.yaml can move or turn off
+	// an entry. A first setup has no merged config to read yet.
+	merged, err := loadConfig("", home, planConfig)
+	if err != nil {
+		merged = cfg
+	}
+	detected, err := setupTargets(&cfg, merged, opts.Agents, home)
 	if err != nil {
 		return err
 	}
