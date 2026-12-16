@@ -114,6 +114,8 @@ The public starter contains `tackroom` and six generic roles (`architect` `build
 
 Memory: tackroom runs no memory system. A memory file listed under `instructions:` reaches every harness that gets a root file (not Cursor, OpenCode or Kimi Code). Capture tools such as rem are separate and registered as ordinary hooks. Native memory switches go under `settings:`: Claude Code `autoMemoryEnabled`, Codex `features.memories`, OMP `memory.backend`. Memory hooks from older releases stay and sync as ordinary hooks, and `memory/` in the config root stays while a hook entry in `tackroom.yaml` points at a script there, enabled or not.
 
+A second account of one harness is a second entry under `agents:`: `name: claude-work`, `harness: claude`, `config_dir: ~/.claude-work`, `detect: claude`, for Claude Code started with `CLAUDE_CONFIG_DIR=~/.claude-work`. `sync` writes every surface there. MCP servers and hooks with an `agents:` list reach it only when the list names it.
+
 Verify the complete setup with `tackroom doctor --e2e`.
 
 ## status

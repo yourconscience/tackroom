@@ -97,7 +97,48 @@ Roles follow each harness's `agent_root`; the paths are in [roles.md](roles.md#w
 
 Some folders move with an environment variable: `$COPILOT_HOME`, `$GROK_HOME`, `$DSH_HOME` and `$KIMI_CODE_HOME` replace the folder of their harness, and `$XDG_CONFIG_HOME/opencode` replaces `~/.config/opencode`.
 
+An agent entry can move a folder too, with `config_dir`: see [Two accounts of one harness](#two-accounts-of-one-harness).
+
 The root files are links to `~/.agents/AGENTS.md`, or generated files when you list extra `instructions:` ([setup.md](setup.md#share-your-root-instructions)). Where the table says none, nothing is written for that surface.
+
+## Two accounts of one harness
+
+Claude Code keeps an account per config folder: `CLAUDE_CONFIG_DIR=~/.claude-work claude` signs in separately from `claude` ([Claude Code docs](https://code.claude.com/docs/en/env-vars)). To sync your setup into that folder as well, add a second entry with a name of its own, the `harness` it runs and its `config_dir`:
+
+```yaml
+agents:
+  - name: claude
+    enabled: true
+    skill_root: ~/.claude/skills
+    agent_root: ~/.claude/agents
+    detect: claude
+  - name: claude-work
+    enabled: true
+    harness: claude
+    config_dir: ~/.claude-work
+    detect: claude
+```
+
+`sync` then writes skills, roles, hooks, settings, plugins, `CLAUDE.md` and MCP servers into `~/.claude-work`. The MCP file is `~/.claude-work/.claude.json`, where Claude Code looks for it once `CLAUDE_CONFIG_DIR` is set. `skill_root` and `agent_root` default to `skills` and `agents` in `config_dir`.
+
+- **Each entry is its own target.** An MCP server or hook with `agents: [claude]` does not reach `claude-work`; add the name, or leave `agents` out to reach every harness. `exclude_agents`, `--agents` and `settings:` also go by entry name.
+- **Start it with the variable.** tackroom writes the folder but starts nothing, so use an alias: `alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
+- **Home folder sessions.** Claude Code reads `.claude/` in the folder it starts in as project settings, so a `claude-work` session started in your home folder also picks up `~/.claude/settings.json`.
+- **Shared configs.** Put the entry in `tackroom.yaml` when its MCP servers and hooks are there, and turn it off in `tackroom.local.yaml` on a machine that has one account. Upgrade every machine first: a tackroom that does not know `config_dir` stops on an entry without `skill_root`.
+
+`config_dir` works for the harnesses that read a variable for their folder:
+
+| Key | Start the harness with |
+|---|---|
+| `claude` | `CLAUDE_CONFIG_DIR` |
+| `codex` | `CODEX_HOME` |
+| `pi` | `PI_CODING_AGENT_DIR` |
+| `copilot` | `COPILOT_HOME` |
+| `grok` | `GROK_HOME` |
+| `dsh` | `DSH_HOME` |
+| `kimi` | `KIMI_CODE_HOME` |
+
+For the others it is refused, because the harness would never read the moved files. It also works without a second entry: `config_dir` on `name: codex` moves that one. Native Codex plugins go only to the entry named `codex`; another Codex entry gets the same skills as links and stdio MCP servers as entries.
 
 ## Notes per harness
 

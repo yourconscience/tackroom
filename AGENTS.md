@@ -19,6 +19,7 @@ Never restore project-directory config discovery or make the public checkout the
 - Native import is copy-only. Never move or delete the source content.
 - Existing unrelated native harness configuration must remain untouched.
 - External Git skills are commit-pinned in `tackroom.lock`; materialized files remain owned by that lock entry.
+- Harness paths are declared once, in `internal/app/harness_paths.go`. Adapters read them from there, so `config_dir` in an agent entry moves all of them.
 - Harness adapters must represent verified native capabilities. Do not invent unsupported MCP, hook, role, or skill surfaces.
 
 # Public starter inventory
