@@ -119,12 +119,13 @@ agents:
     detect: claude
 ```
 
-`sync` then writes skills, roles, hooks, settings, plugins, `CLAUDE.md` and MCP servers into `~/.claude-work`. The MCP file is `~/.claude-work/.claude.json`, where Claude Code looks for it once `CLAUDE_CONFIG_DIR` is set. `skill_root` and `agent_root` default to `skills` and `agents` in `config_dir`.
+`sync` then writes skills, roles, hooks, settings, plugins, `CLAUDE.md` and MCP servers into `~/.claude-work`. The MCP file is `~/.claude-work/.claude.json`, where Claude Code looks for it once `CLAUDE_CONFIG_DIR` is set. `skill_root` and `agent_root` follow `config_dir` too, also when the entry still has the harness's usual ones.
 
 - **Each entry is its own target.** An MCP server or hook with `agents: [claude]` does not reach `claude-work`; add the name, or leave `agents` out to reach every harness. `exclude_agents`, `--agents` and `settings:` also go by entry name.
 - **Start it with the variable.** tackroom writes the folder but starts nothing, so use an alias: `alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - **Home folder sessions.** Claude Code reads `.claude/` in the folder it starts in as project settings, so a `claude-work` session started in your home folder also picks up `~/.claude/settings.json`.
-- **Shared configs.** Put the entry in `tackroom.yaml` when its MCP servers and hooks are there, and turn it off in `tackroom.local.yaml` on a machine that has one account. Upgrade every machine first: a tackroom that does not know `config_dir` stops on an entry without `skill_root`.
+- **Shared configs.** Put the entry in `tackroom.yaml` when its MCP servers and hooks are there. On a machine that has one account, turn it off in `tackroom.local.yaml` with `{name: claude-work, enabled: false, config_dir: ~/.claude-work}`. Upgrade every machine first: a tackroom that does not know `config_dir` stops on an entry without `skill_root`.
+- **One folder per entry.** Two entries that would write to the same folder are an error, and so are two sources that give two Claude Code entries a plugin of the same name.
 
 `config_dir` works for the harnesses that read a variable for their folder:
 
