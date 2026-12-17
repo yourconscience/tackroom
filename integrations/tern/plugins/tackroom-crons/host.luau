@@ -75,12 +75,20 @@ local function why(res)
 end
 
 -- What a run printed, stdout first: `hosts fix` prints its plan there.
+-- The whole text, so two plans compare in full; `shown` cuts it for display.
 local function printed(res)
 	local out = trim(res.stdout)
 	if out == "" then
 		out = trim(res.stderr)
 	end
-	return string.sub(out, 1, 2000)
+	return out
+end
+
+local function shown(text)
+	if #text > 2000 then
+		return string.sub(text, 1, 2000) .. "\n…"
+	end
+	return text
 end
 
 local function plural(n, one, many)
@@ -257,7 +265,13 @@ local SOURCES = {
 local function load(state, name)
 	local src = SOURCES[name]
 	local slot = state[name]
-	if not current(state) or slot.loading then
+	if not current(state) then
+		return
+	end
+	-- A load asked for while one runs (after an action, say) runs once that
+	-- one ends, so the older answer never has the last word.
+	if slot.loading then
+		slot.again = true
 		return
 	end
 	slot.loading = true
@@ -284,14 +298,18 @@ local function load(state, name)
 			end
 		end
 		render(state)
+		if slot.again then
+			slot.again = false
+			load(state, name)
+		end
 	end)
 end
 
--- Loads the open tab's source. Now also needs the collect once: its job rows
--- act through the collect's launchd units.
+-- Loads the open tab's source. Now also loads the collect: its job rows act
+-- through the collect's launchd units, which must match the jobs shown.
 local function load_tab(state)
 	load(state, TAB_SOURCE[state.tab])
-	if state.tab == "now" and not state.crons.data then
+	if state.tab == "now" then
 		load(state, "crons")
 	end
 end
@@ -736,12 +754,23 @@ local function crons_view(state)
 		table.insert(kids, ui.text({ ui.span("No crons collected.", "muted") }))
 	end
 
-	-- A machine whose probe failed is a failure of its own, as in the web view.
+	-- As in the web view: a machine whose probe failed is one failure, and
+	-- every source that could not be read, this Mac's too, is its own.
+	local probed = {}
 	for _, a in ipairs(d.access or {}) do
-		if a.state == "unreadable" and a.host ~= "local" then
+		local detail = a.detail or ""
+		if a.state == "not_scanned" and string.sub(detail, 1, 12) == "probe failed" then
+			if not probed[a.host] then
+				probed[a.host] = true
+				table.insert(kids, ui.text({
+					ui.span(host_name(a.host), "strong error"),
+					ui.span("  " .. detail, "muted"),
+				}))
+			end
+		elseif a.state == "unreadable" then
 			table.insert(kids, ui.text({
 				ui.span(host_name(a.host), "strong error"),
-				ui.span("  " .. tostring(a.source) .. ": " .. (a.detail or "unreadable"), "muted"),
+				ui.span("  " .. tostring(a.source) .. ": " .. (detail ~= "" and detail or "unreadable"), "muted"),
 			}))
 		end
 	end
@@ -929,7 +958,7 @@ local function machines_view(state)
 	local fix = state.fix
 	if fix then
 		local busy = state.busy == "fix:" .. fix.host
-		local body = { ui.text({ ui.span(fix.preview ~= "" and fix.preview or "Nothing to run.", "code") }) }
+		local body = { ui.text({ ui.span(fix.preview ~= "" and shown(fix.preview) or "Nothing to run.", "code") }) }
 		if fix.error then
 			table.insert(body, error_line(fix.error))
 		end
@@ -1147,6 +1176,7 @@ local function define(id, first_tab)
 				pcall(function()
 					cx:save()
 				end)
+				render(state)
 			elseif name == "refresh" then
 				load_tab(state)
 			elseif name == "web" then
@@ -1157,12 +1187,14 @@ local function define(id, first_tab)
 				apply_plan(state)
 			elseif name == "plan_cancel" then
 				state.plan = nil
+				render(state)
 			elseif name == "fix" and ev.item then
 				fix_preview(state, ev.item)
 			elseif name == "fix_apply" then
 				fix_apply(state)
 			elseif name == "fix_cancel" then
 				state.fix = nil
+				render(state)
 			elseif name == "run" or name == "pause" or name == "resume" or name == "log" then
 				local job = job_by_key(state, ev.item)
 				if job and name == "log" then
