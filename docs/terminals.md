@@ -12,7 +12,7 @@ tackroom has integrations for tmux, zellij, Herdr, Tern and Rex, a recipe for cm
 | <img src="site/marks/tmux.svg" alt="tmux logo" width="20" height="20"> [tmux](#tmux) | - | `tackroom tmux` | [popup](#popup) with `tackroom status` |
 | <img src="site/marks/zellij.svg" alt="zellij logo" width="17" height="20"> [zellij](#zellij) | - | `tackroom zellij` | - |
 | <img src="site/marks/herdr.svg" alt="Herdr logo" width="20" height="20"> [Herdr](#herdr) | [tackroom panel](#herdr-panel) in the Herdr app; the Herdr TUI has none | - | - |
-| <img src="site/marks/tern.png" alt="Tern logo" width="20" height="20"> [Tern](#tern) | crons panel | `tackroom tern` | - |
+| <img src="site/marks/tern.png" alt="Tern logo" width="20" height="20"> [Tern](#tern) | tackroom block | `tackroom tern` | - |
 | <img src="site/marks/rex.png" alt="Rex logo" width="20" height="20"> [Rex](#rex) | [`tackroom rex`](#rex), a floating `tackroom dash` you show and hide | - | palette actions |
 | [cmux](#cmux) | - | - | `cmux new-workspace`, not run here |
 | [SwiftBar](#menu-bar) | - | - | a [menu bar item](#menu-bar) that reads `tackroom dash --json` |
@@ -247,7 +247,7 @@ tackroom has not checked whether terminals in the Herdr app set `HERDR_ENV`. See
 - `tackroom tern` opens a tackroom workspace in Tern: a "tackroom" session in the config root with a shell pane above a [`tackroom dash`](#dash) pane, in equal halves, because Tern splits only right and down and has no size option. The window then shows that session. Recipe: [`integrations/tern/RECIPE.md`](../integrations/tern/RECIPE.md).
   - The dash pane runs the same `tackroom` that opened it, by its absolute path.
   - `--dry-run` prints the `tern` commands; `--config PATH` takes a config file, as every other command does, and opens the session in its folder. Without it the root follows `$TACKROOM_HOME`, else `~/.agents`.
-- A crons panel: the `tackroom-crons` Tern plugin shows `tackroom cron collect` as a block, host health and per-host jobs, with Run now / Pause / Resume for launchd jobs, through the same `tackroom cron run|pause|resume` verbs as the web view and the Herdr panel.
+- A tackroom block: the `tackroom-crons` Tern plugin shows tackroom in one block with three tabs, as the bb tab and the Herdr panel do: Now (`tackroom dash --json`, with Sync after showing the plan), Crons (`tackroom cron collect`, with Run now / Pause / Resume for launchd jobs and Log) and Machines (`tackroom hosts --json`, with Fix after showing what it runs).
   - Install from a checkout with `tern plugin link ./integrations/tern/plugins/tackroom-crons` (or `tern plugin install` for a copy), then open it from the palette or `Ctrl+Alt+C`. Recipe: [`integrations/tern/plugins/tackroom-crons/RECIPE.md`](../integrations/tern/plugins/tackroom-crons/RECIPE.md).
 
 ### Planned
