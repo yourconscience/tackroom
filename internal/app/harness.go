@@ -355,7 +355,7 @@ func initHarnesses() {
 				read:      readJSONMCPServer,
 				rootKey:   "mcpServers",
 				defaults:  map[string]interface{}{"disabled": false},
-				remote:    &remoteMCP{urlKey: "url"},
+				remote:    &remoteMCP{urlKey: "url", fields: map[string]interface{}{"disabled": false}},
 			}),
 			RootInstructions: &rootInstructionsCapability{
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
