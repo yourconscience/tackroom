@@ -12,7 +12,7 @@ import (
 )
 
 func TestPiAndOMPHarnessCapabilities(t *testing.T) {
-	pi := harnessFor(agentPi)
+	pi := harnessFor(agentConfig{Name: agentPi})
 	if pi == nil {
 		t.Fatal("Pi harness is not registered")
 	}
@@ -29,7 +29,7 @@ func TestPiAndOMPHarnessCapabilities(t *testing.T) {
 		t.Fatal("Pi does not expose root-instruction support")
 	}
 
-	omp := harnessFor(agentOMP)
+	omp := harnessFor(agentConfig{Name: agentOMP})
 	if omp == nil {
 		t.Fatal("OMP harness is not registered")
 	}
@@ -62,7 +62,7 @@ func TestPublicTemplateStartsWithoutConfiguredAgents(t *testing.T) {
 	}
 
 	home := t.TempDir()
-	target, err := mcpTargetForHarness(agentOMP)
+	target, err := mcpTargetForHarness(agentConfig{Name: agentOMP})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,10 +109,10 @@ func TestPiAndOMPMCPPatchesUseSeparateConfigs(t *testing.T) {
 	server := testMCPServer()
 	server.Agents = []string{agentOMP}
 
-	if err := patchMCPServer(agentOMP, server, home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentOMP}, server, home); err != nil {
 		t.Fatal(err)
 	}
-	state, err := inspectMCPServer(agentOMP, server, home)
+	state, err := inspectMCPServer(agentConfig{Name: agentOMP}, server, home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestPiAndOMPMCPPatchesUseSeparateConfigs(t *testing.T) {
 		t.Fatalf("OMP MCP config was not written to native path: %v", err)
 	}
 	server.Agents = []string{agentPi}
-	if err := patchMCPServer(agentPi, server, home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentPi}, server, home); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".pi", "agent", "mcp.json")); err != nil {

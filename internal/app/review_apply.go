@@ -197,6 +197,7 @@ func existingCopyNote(surface string, src detectedSource, existing string, agent
 	agent := agentConfig{Name: src.Harness, AgentRoot: filepath.Dir(src.Path)}
 	for _, a := range agents {
 		if normalizeAgentName(a.Name) == src.Harness {
+			agent.Harness = a.Harness
 			agent.RoleModel = a.RoleModel
 			agent.RolePreset = a.RolePreset
 		}
@@ -331,6 +332,7 @@ func roleKeptReason(item detectedItem, roles []nativeRoleCandidate, agents []age
 		agent := agentConfig{Name: src.Harness, AgentRoot: filepath.Dir(src.Path)}
 		for _, a := range agents {
 			if normalizeAgentName(a.Name) == src.Harness {
+				agent.Harness = a.Harness
 				agent.RoleModel = a.RoleModel
 				agent.RolePreset = a.RolePreset
 			}

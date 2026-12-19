@@ -423,7 +423,7 @@ func agnixDetail(report agnixReport) string {
 }
 
 func checkAgentsMDSize(repoRoot string) checkResult {
-	const limit = 8192
+	const limit = 16384
 	path := filepath.Join(repoRoot, "AGENTS.md")
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -434,10 +434,11 @@ func checkAgentsMDSize(repoRoot string) checkResult {
 	}
 	size := info.Size()
 	sizeKB := float64(size) / 1024.0
+	limitKB := float64(limit) / 1024.0
 	if size > limit {
-		return checkResult{"AGENTS.md size", checkStatusWarn, fmt.Sprintf("%.1fKB / 8.0KB limit", sizeKB)}
+		return checkResult{"AGENTS.md size", checkStatusWarn, fmt.Sprintf("%.1fKB / %.1fKB limit", sizeKB, limitKB)}
 	}
-	return checkResult{"AGENTS.md size", checkStatusPass, fmt.Sprintf("%.1fKB / 8.0KB limit", sizeKB)}
+	return checkResult{"AGENTS.md size", checkStatusPass, fmt.Sprintf("%.1fKB / %.1fKB limit", sizeKB, limitKB)}
 }
 
 func checkREADMESkillInventory(repoRoot string) checkResult {

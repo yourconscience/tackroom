@@ -15,7 +15,7 @@ func clearGatewayEnv(t *testing.T) {
 func TestDSHMCPGroupsTackroomRowsAndRejectsBadNames(t *testing.T) {
 	home := t.TempDir()
 	clearGatewayEnv(t)
-	target, err := mcpTargetForHarness(agentDSH)
+	target, err := mcpTargetForHarness(agentConfig{Name: agentDSH})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestDSHMCPGroupsTackroomRowsAndRejectsBadNames(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	data, _ := os.ReadFile(dshPatchPath(home))
+	data, _ := os.ReadFile(agentConfig{Name: agentDSH}.paths(home).MCP)
 	if n := strings.Count(string(data), "- insert:"); n != 1 {
 		t.Fatalf("want one insert op for tackroom rows, got %d:\n%s", n, data)
 	}

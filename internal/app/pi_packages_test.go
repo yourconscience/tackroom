@@ -13,7 +13,7 @@ import (
 
 func TestPiPackageSyncPreservesOtherSettings(t *testing.T) {
 	home := t.TempDir()
-	path := piSettingsPath(home)
+	path := agentConfig{Name: agentPi}.paths(home).Settings
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestPiPackageSyncPreservesOtherSettings(t *testing.T) {
 
 func TestPiPackageSyncReplacesFilteredEntries(t *testing.T) {
 	home := t.TempDir()
-	path := piSettingsPath(home)
+	path := agentConfig{Name: agentPi}.paths(home).Settings
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestPiPackageSyncReplacesFilteredEntries(t *testing.T) {
 
 func TestPiPackageSyncReportsExplicitEmptyListDrift(t *testing.T) {
 	home := t.TempDir()
-	path := piSettingsPath(home)
+	path := agentConfig{Name: agentPi}.paths(home).Settings
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestPiPackageConfigPreservesAbsentVersusEmpty(t *testing.T) {
 		packages *[]string
 		contains string
 	}{
-		{name: "absent", packages: nil, contains: "skill_root: \"\"\n"},
+		{name: "absent", packages: nil, contains: "enabled: false\n"},
 		{name: "empty", packages: &[]string{}, contains: "packages: []"},
 	}
 	for _, tc := range cases {
@@ -142,7 +142,7 @@ func TestPiPackageConfigPreservesAbsentVersusEmpty(t *testing.T) {
 
 func TestPiPackageSyncRejectsNullSettings(t *testing.T) {
 	home := t.TempDir()
-	path := piSettingsPath(home)
+	path := agentConfig{Name: agentPi}.paths(home).Settings
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestPiPackageSyncRejectsNullSettings(t *testing.T) {
 	if err := augmentPiPackageReport(&agentReport{}, agentConfig{Name: agentPi, Packages: &packages}, home); err == nil {
 		t.Fatal("expected null settings to be rejected")
 	}
-	if err := syncPiPackages(home, packages); err == nil {
+	if err := syncPiPackages(path, packages); err == nil {
 		t.Fatal("expected null settings to be rejected without panic")
 	}
 }

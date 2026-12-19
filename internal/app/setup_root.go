@@ -26,11 +26,11 @@ func rootInstructionSources(repoRoot string, detected []agentConfig, home string
 	}
 	var sources []rootInstructionSource
 	for _, agent := range detected {
-		h := harnessFor(agent.Name)
+		h := harnessFor(agent)
 		if h == nil || h.RootInstructions == nil || h.RootInstructions.NoSetupImport {
 			continue
 		}
-		path := h.RootInstructions.Path(home)
+		path := agent.paths(home).RootDoc
 		if linkMatchesExpected(path, filepath.Join(repoRoot, "AGENTS.md")) {
 			continue // already linked to the shared file
 		}

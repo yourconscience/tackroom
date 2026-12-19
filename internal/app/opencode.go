@@ -9,22 +9,6 @@ import (
 	"strings"
 )
 
-// openCodeConfigDir resolves the OpenCode global config directory, honoring
-// $XDG_CONFIG_HOME when set (per the OpenCode config docs) and falling back to
-// ~/.config/opencode otherwise.
-func openCodeConfigDir(home string) string {
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
-		return filepath.Join(xdg, "opencode")
-	}
-	return filepath.Join(home, ".config", "opencode")
-}
-
-// openCodeConfigPath returns the shared OpenCode config file that also holds the
-// managed `mcp` block.
-func openCodeConfigPath(home string) string {
-	return filepath.Join(openCodeConfigDir(home), "opencode.json")
-}
-
 // readsAgentsSkillsRoot reports whether a harness that natively loads
 // ~/.agents/skills (OpenCode, Cursor, Copilot CLI, Grok Build) already reads
 // tackroom skills from the config root. When the config root IS ~/.agents
@@ -221,7 +205,8 @@ func checkOpenCodeDuplicateSkills(_ string, home string, cfg config) checkResult
 		return checkResult{name, checkStatusPass, agentOpenCode + " not detected, skipped"}
 	}
 	agentsSkills := openCodeSkillDirNames(filepath.Join(home, ".agents", "skills"))
-	mirrorSkills := openCodeSkillDirNames(filepath.Join(openCodeConfigDir(home), "skills"))
+	mirror := agentConfig{Name: agentOpenCode}.paths(home).Skills
+	mirrorSkills := openCodeSkillDirNames(mirror)
 	var dups []string
 	for skill := range mirrorSkills {
 		if agentsSkills[skill] {
@@ -230,7 +215,7 @@ func checkOpenCodeDuplicateSkills(_ string, home string, cfg config) checkResult
 	}
 	if len(dups) > 0 {
 		sort.Strings(dups)
-		return checkResult{name, checkStatusWarn, fmt.Sprintf("%s listed in both ~/.agents/skills and %s", strings.Join(dups, ", "), filepath.Join(openCodeConfigDir(home), "skills"))}
+		return checkResult{name, checkStatusWarn, fmt.Sprintf("%s listed in both ~/.agents/skills and %s", strings.Join(dups, ", "), mirror)}
 	}
 	return checkResult{name, checkStatusPass, "no duplicate skill listings"}
 }

@@ -20,7 +20,7 @@ func testMCPServer() mcpServerConfig {
 
 func TestDroidMCPInspectMissing(t *testing.T) {
 	home := t.TempDir()
-	state, err := inspectMCPServer(agentDroid, testMCPServer(), home)
+	state, err := inspectMCPServer(agentConfig{Name: agentDroid}, testMCPServer(), home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestDroidMCPInspectSynced(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	state, err := inspectMCPServer(agentDroid, testMCPServer(), home)
+	state, err := inspectMCPServer(agentConfig{Name: agentDroid}, testMCPServer(), home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestDroidMCPReadAllowsMissingDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server, err := readNativeMCPServer(agentDroid, "linkedin", home)
+	server, err := readNativeMCPServer(agentConfig{Name: agentDroid}, "linkedin", home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestDroidMCPReadRejectsDisabledTrue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := readNativeMCPServer(agentDroid, "linkedin", home); err == nil {
+	if _, err := readNativeMCPServer(agentConfig{Name: agentDroid}, "linkedin", home); err == nil {
 		t.Fatal("readNativeMCPServer succeeded with disabled true, want error")
 	}
 }
@@ -134,7 +134,7 @@ func TestDroidMCPInspectDrifted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	state, err := inspectMCPServer(agentDroid, testMCPServer(), home)
+	state, err := inspectMCPServer(agentConfig{Name: agentDroid}, testMCPServer(), home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestDroidMCPPatchPreservesUnrelatedServers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := patchMCPServer(agentDroid, testMCPServer(), home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentDroid}, testMCPServer(), home); err != nil {
 		t.Fatal(err)
 	}
 
@@ -199,7 +199,7 @@ func TestDroidMCPPatchPreservesUnrelatedServers(t *testing.T) {
 	if !ok {
 		t.Fatalf("managed server missing: %#v", servers)
 	}
-	target, _ := mcpTargetForHarness(agentDroid)
+	target, _ := mcpTargetForHarness(agentConfig{Name: agentDroid})
 	if !matchManagedMCPMap(linkedin, testMCPServer(), target) {
 		t.Fatalf("managed server not patched: %#v", linkedin)
 	}
@@ -214,10 +214,10 @@ func TestDroidMCPPatchPreservesUnrelatedServers(t *testing.T) {
 
 func TestClaudeMCPPatchCreatesMissingConfig(t *testing.T) {
 	home := t.TempDir()
-	if err := patchMCPServer(agentClaudeCode, testMCPServer(), home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentClaudeCode}, testMCPServer(), home); err != nil {
 		t.Fatal(err)
 	}
-	state, err := inspectMCPServer(agentClaudeCode, testMCPServer(), home)
+	state, err := inspectMCPServer(agentConfig{Name: agentClaudeCode}, testMCPServer(), home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ model = "gpt-5"
 		t.Fatal(err)
 	}
 
-	if err := patchMCPServer(agentCodex, testMCPServer(), home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentCodex}, testMCPServer(), home); err != nil {
 		t.Fatal(err)
 	}
 
@@ -292,7 +292,7 @@ model = "gpt-5"
 	if !strings.Contains(content, "[mcp_servers.other]") || !strings.Contains(content, "[profiles.default]") {
 		t.Fatalf("unrelated sections were not preserved:\n%s", content)
 	}
-	state, err := inspectMCPServer(agentCodex, testMCPServer(), home)
+	state, err := inspectMCPServer(agentConfig{Name: agentCodex}, testMCPServer(), home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestClaudeMCPReadProjectScopedConfig(t *testing.T) {
 }`, projectDir, mcpTestNodeCommand, otherProjectDir)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	server, err := readNativeMCPServer(agentClaudeCode, "imported", home)
+	server, err := readNativeMCPServer(agentConfig{Name: agentClaudeCode}, "imported", home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestClaudeMCPReadLocalConfigBeforeMCPJSONAndUserConfig(t *testing.T) {
 }`, projectDir, mcpTestNodeCommand)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	server, err := readNativeMCPServer(agentClaudeCode, "imported", home)
+	server, err := readNativeMCPServer(agentConfig{Name: agentClaudeCode}, "imported", home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestClaudeMCPReadMCPJSONWithoutClaudeJSON(t *testing.T) {
 }`, mcpTestNodeCommand)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	server, err := readNativeMCPServer(agentClaudeCode, "imported", home)
+	server, err := readNativeMCPServer(agentConfig{Name: agentClaudeCode}, "imported", home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,10 +448,10 @@ func TestClaudeMCPReadMCPJSONWithoutClaudeJSON(t *testing.T) {
 
 func TestAmpMCPPatchCreatesSettingsConfig(t *testing.T) {
 	home := t.TempDir()
-	if err := patchMCPServer(agentAmp, testMCPServer(), home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentAmp}, testMCPServer(), home); err != nil {
 		t.Fatal(err)
 	}
-	state, err := inspectMCPServer(agentAmp, testMCPServer(), home)
+	state, err := inspectMCPServer(agentConfig{Name: agentAmp}, testMCPServer(), home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,10 +496,10 @@ func TestAmpMCPPatchUsesExistingSettingsJSONC(t *testing.T) {
 	if ok, err := ampHasSkillsPath(home, filepath.Join(home, ".agents", "skills")); err != nil || !ok {
 		t.Fatalf("ampHasSkillsPath = %v, %v; want true, nil", ok, err)
 	}
-	if err := patchMCPServer(agentAmp, testMCPServer(), home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentAmp}, testMCPServer(), home); err != nil {
 		t.Fatal(err)
 	}
-	state, err := inspectMCPServer(agentAmp, testMCPServer(), home)
+	state, err := inspectMCPServer(agentConfig{Name: agentAmp}, testMCPServer(), home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -611,10 +611,10 @@ func TestAmpSettingsPathPrefersExistingWorkspaceSettings(t *testing.T) {
 
 func TestUnsupportedMCPAgentErrors(t *testing.T) {
 	home := t.TempDir()
-	if _, err := inspectMCPServer("unsupported-agent", testMCPServer(), home); err == nil {
+	if _, err := inspectMCPServer(agentConfig{Name: "unsupported-agent"}, testMCPServer(), home); err == nil {
 		t.Fatal("inspectMCPServer(unsupported-agent) succeeded, want error")
 	}
-	if err := patchMCPServer("unsupported-agent", testMCPServer(), home); err == nil {
+	if err := patchMCPServer(agentConfig{Name: "unsupported-agent"}, testMCPServer(), home); err == nil {
 		t.Fatal("patchMCPServer(unsupported-agent) succeeded, want error")
 	}
 }
@@ -640,10 +640,10 @@ func TestDesiredMCPServersEmptyAgentsOnlyTargetsSupportedAgents(t *testing.T) {
 
 func TestDroidMCPPatchCreatesMissingConfig(t *testing.T) {
 	home := t.TempDir()
-	if err := patchMCPServer(agentDroid, testMCPServer(), home); err != nil {
+	if err := patchMCPServer(agentConfig{Name: agentDroid}, testMCPServer(), home); err != nil {
 		t.Fatal(err)
 	}
-	state, err := inspectMCPServer(agentDroid, testMCPServer(), home)
+	state, err := inspectMCPServer(agentConfig{Name: agentDroid}, testMCPServer(), home)
 	if err != nil {
 		t.Fatal(err)
 	}

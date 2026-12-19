@@ -163,6 +163,10 @@ Codex:
 - Sync refuses with an error and writes nothing when the file does not parse, when a key segment would need TOML quoting (`projects."/p"`), or when a declared key already exists as an inline table, dotted key, array of tables or multi-line value.
 - A model you pick in Codex's own picker is saved as `model` in `config.toml`, so with `model` declared the next sync overwrites that choice.
 
+## Two accounts on one machine
+
+A second Claude Code account lives in its own folder, set with `CLAUDE_CONFIG_DIR`. Give it an agent entry with `harness: claude` and `config_dir: ~/.claude-work`, and `sync` writes the same setup there. The entry, and the other harnesses that can do this, are in [harnesses.md](harnesses.md#two-accounts-of-one-harness).
+
 ## Share your root instructions
 
 `~/.agents/AGENTS.md` is your one root instruction file. Sync links it into each harness's own root file, such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`; the path for every harness is in [harnesses.md](harnesses.md#where-each-surface-lands). Cursor and OpenCode get no root file from tackroom, and Kimi Code reads `~/.agents/AGENTS.md` itself.

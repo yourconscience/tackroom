@@ -6,7 +6,7 @@ The site, docs pages, README pictures and `tackroom view` use Graphite (`tokens-
 
 ## Positioning
 
-tackroom is the strict one: one `~/.agents` repo synced into 16 coding agents, with every external skill pinned to a commit in `tackroom.lock`, audited, and in cooldown until it is 72 hours old.
+tackroom is the strict one: one `~/.agents` repo synced into your coding agents, with every external skill pinned to a commit in `tackroom.lock`, audited, and in cooldown until it is 72 hours old.
 
 ## Two directions
 
@@ -94,7 +94,7 @@ Use these exact names in every surface. The CLI prints the key.
 | Kimi Code | `kimi` |
 | Amp | `amp` |
 
-Terminals: Herdr (panel), Tern (workspace), Rex (workspace). They sit in their own row and are never counted among the 16 harnesses.
+Terminals: Herdr (panel), Tern (workspace), Rex (workspace). They sit in their own row and are never counted among the harnesses.
 
 ## Icons
 

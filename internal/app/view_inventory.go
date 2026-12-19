@@ -106,8 +106,8 @@ func assembleInventory(cfg config, reports []agentReport, skills map[string]skil
 	inv := viewInventory{Agents: []viewAgent{}, Skills: []viewSkill{}, Roles: []viewRole{}, MCP: []viewWired{}, Hooks: []viewWired{}, Unmanaged: []viewUnmanaged{}}
 	var columns []string
 	for _, agent := range cfg.Agents {
-		_, hooks := hookTargetForHarness(agent.Name)
-		view := viewAgent{Name: agent.Name, DisplayName: harnessDisplayName(agent.Name), Enabled: agent.Enabled, SkillRoot: agent.SkillRoot, Counts: map[string]int{}, SupportsMCP: hasMCPSupport(agent.Name), SupportsHooks: hooks, SupportsRoles: supportsRoles(agent.Name, agent.AgentRoot)}
+		_, hooks := hookTargetForHarness(agent)
+		view := viewAgent{Name: agent.Name, DisplayName: harnessDisplayName(agent), Enabled: agent.Enabled, SkillRoot: agent.SkillRoot, Counts: map[string]int{}, SupportsMCP: hasMCPSupport(agent), SupportsHooks: hooks, SupportsRoles: supportsRoles(agent, agent.AgentRoot)}
 		if report, ok := byName[agent.Name]; ok {
 			view.Inspected = true
 			view.Detected = report.Detected
@@ -161,7 +161,7 @@ func assembleInventory(cfg config, reports []agentReport, skills map[string]skil
 	for _, name := range sortedKeys(roleSet) {
 		row := viewRole{Name: name, States: map[string]string{}}
 		for _, agent := range columns {
-			row.States[agent] = roleCell(byName[agent], name)
+			row.States[agent] = roleCell(byName[agent], cfg.agent(agent), name)
 		}
 		inv.Roles = append(inv.Roles, row)
 	}
@@ -176,7 +176,7 @@ func assembleInventory(cfg config, reports []agentReport, skills map[string]skil
 			report := byName[agent]
 			targeted := len(server.Agents) == 0 || stringInSlice(normalizeAgentName(agent), server.Agents)
 			// Sync skips a remote server for a harness tackroom writes none for.
-			supported := hasMCPSupport(agent) && (server.URL == "" || hasRemoteMCPSupport(agent))
+			supported := hasMCPSupport(cfg.agent(agent)) && (server.URL == "" || hasRemoteMCPSupport(cfg.agent(agent)))
 			row.States[agent] = wiredCell(report, server.Name, server.Enabled, supported, targeted, report.ManagedMCP, report.DriftedMCP, report.MissingMCP, nil)
 		}
 		inv.MCP = append(inv.MCP, row)
@@ -185,7 +185,7 @@ func assembleInventory(cfg config, reports []agentReport, skills map[string]skil
 		row := viewWired{Name: hook.Name, Enabled: hook.Enabled, Event: hook.Event, Command: hook.Command, Explicit: len(hook.Agents) > 0, Targets: append([]string{}, hook.Agents...), States: map[string]string{}}
 		for _, agent := range columns {
 			report := byName[agent]
-			_, supported := hookTargetForHarness(agent)
+			_, supported := hookTargetForHarness(cfg.agent(agent))
 			targeted := len(hook.Agents) == 0 || stringInSlice(normalizeAgentName(agent), hook.Agents)
 			row.States[agent] = wiredCell(report, hook.Name, hook.Enabled, supported, targeted, report.ManagedHook, report.DriftedHook, report.MissingHook, report.UnsupportedHook)
 		}
@@ -247,12 +247,12 @@ func skillCell(report agentReport, name string) string {
 	return cellUnknown
 }
 
-func roleCell(report agentReport, name string) string {
+func roleCell(report agentReport, agent agentConfig, name string) string {
 	if state, done := agentCellBase(report); done {
 		return state
 	}
 	switch {
-	case !supportsRoles(report.Name, report.AgentRoot):
+	case !supportsRoles(agent, report.AgentRoot):
 		return cellUnsupported
 	case containsString(report.DriftedAgent, name):
 		return cellDrift
@@ -266,8 +266,8 @@ func roleCell(report agentReport, name string) string {
 	return cellUnknown
 }
 
-func supportsRoles(agentName, agentRoot string) bool {
-	h := harnessFor(agentName)
+func supportsRoles(agent agentConfig, agentRoot string) bool {
+	h := harnessFor(agent)
 	return agentRoot != "" && h != nil && h.roles != nil
 }
 

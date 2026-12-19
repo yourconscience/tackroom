@@ -1,0 +1,42 @@
+{
+  "name": "bb-plugin-tackroom",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "tackroom",
+    "description": "tackroom's sync status and scheduled jobs in every thread's side panel, with Sync, Run now, Pause and Resume, and notifications when something starts failing.",
+    "branding": {
+      "icon": "./tackroom.svg",
+      "experimental_icons": {
+        "tackroom": "./tackroom.svg"
+      }
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "host": "./host.ts",
+    "skills": []
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.5.1",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^13.0.3",
+    "hono": "^4.11.9",
+    "typescript": "^5.7.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3"
+  }
+}

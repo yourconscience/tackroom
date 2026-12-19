@@ -41,13 +41,13 @@ func TestClaudeHookPatchPreservesUnrelatedHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if state, err := inspectClaudeHook(testHook(), home); err != nil || state != stateDrifted {
+	if state, err := inspectClaudeHook(testHook(), agentConfig{Name: agentClaudeCode}.paths(home)); err != nil || state != stateDrifted {
 		t.Fatalf("inspect before patch = %q, %v; want drifted, nil", state, err)
 	}
-	if err := patchClaudeHook(testHook(), home); err != nil {
+	if err := patchClaudeHook(testHook(), agentConfig{Name: agentClaudeCode}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
-	if state, err := inspectClaudeHook(testHook(), home); err != nil || state != stateSynced {
+	if state, err := inspectClaudeHook(testHook(), agentConfig{Name: agentClaudeCode}.paths(home)); err != nil || state != stateSynced {
 		t.Fatalf("inspect after patch = %q, %v; want synced, nil", state, err)
 	}
 
@@ -269,7 +269,7 @@ func TestHookPatchRejectsMalformedHooksRootWithoutOverwritingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := patchClaudeHook(testHook(), home); err == nil || !strings.Contains(err.Error(), "hooks must be an object") {
+	if err := patchClaudeHook(testHook(), agentConfig{Name: agentClaudeCode}.paths(home)); err == nil || !strings.Contains(err.Error(), "hooks must be an object") {
 		t.Fatalf("patch error = %v, want malformed hooks error", err)
 	}
 	after, err := os.ReadFile(configPath)
@@ -361,13 +361,13 @@ func TestCodexHookPatchWritesNestedHooksAndEnablesFeature(t *testing.T) {
 		Timeout: 5,
 		Agents:  []string{agentCodex},
 	}
-	if state, err := inspectCodexHook(hook, home); err != nil || state != stateDrifted {
+	if state, err := inspectCodexHook(hook, agentConfig{Name: agentCodex}.paths(home)); err != nil || state != stateDrifted {
 		t.Fatalf("inspect before patch = %q, %v; want drifted, nil", state, err)
 	}
-	if err := patchCodexHook(hook, home); err != nil {
+	if err := patchCodexHook(hook, agentConfig{Name: agentCodex}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
-	if state, err := inspectCodexHook(hook, home); err != nil || state != stateSynced {
+	if state, err := inspectCodexHook(hook, agentConfig{Name: agentCodex}.paths(home)); err != nil || state != stateSynced {
 		t.Fatalf("inspect after patch = %q, %v; want synced, nil", state, err)
 	}
 
@@ -415,10 +415,10 @@ func TestCodexHookPatchEnablesExistingDisabledFeature(t *testing.T) {
 		Timeout: 5,
 		Agents:  []string{agentCodex},
 	}
-	if err := patchCodexHook(hook, home); err != nil {
+	if err := patchCodexHook(hook, agentConfig{Name: agentCodex}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
-	if state, err := inspectCodexHook(hook, home); err != nil || state != stateSynced {
+	if state, err := inspectCodexHook(hook, agentConfig{Name: agentCodex}.paths(home)); err != nil || state != stateSynced {
 		t.Fatalf("inspect after patch = %q, %v; want synced, nil", state, err)
 	}
 	configOut, err := os.ReadFile(configPath)
@@ -448,7 +448,7 @@ func TestCodexHookPatchEnablesCommentedFeaturesHeader(t *testing.T) {
 		Timeout: 5,
 		Agents:  []string{agentCodex},
 	}
-	if err := patchCodexHook(hook, home); err != nil {
+	if err := patchCodexHook(hook, agentConfig{Name: agentCodex}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
 	configOut, err := os.ReadFile(configPath)
@@ -474,10 +474,10 @@ func TestCodexSessionEndHookClampsTimeoutToNativeMaximum(t *testing.T) {
 		Timeout: 30,
 		Agents:  []string{agentCodex},
 	}
-	if err := patchCodexHook(hook, home); err != nil {
+	if err := patchCodexHook(hook, agentConfig{Name: agentCodex}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
-	if state, err := inspectCodexHook(hook, home); err != nil || state != stateSynced {
+	if state, err := inspectCodexHook(hook, agentConfig{Name: agentCodex}.paths(home)); err != nil || state != stateSynced {
 		t.Fatalf("inspect after patch = %q, %v; want synced, nil", state, err)
 	}
 
@@ -505,16 +505,16 @@ func TestDroidHookPatchWritesNestedHooks(t *testing.T) {
 		Timeout: 5000,
 		Agents:  []string{agentDroid},
 	}
-	if state, err := inspectDroidHook(hook, home); err != nil || state != stateMissing {
+	if state, err := inspectDroidHook(hook, agentConfig{Name: agentDroid}.paths(home)); err != nil || state != stateMissing {
 		t.Fatalf("inspect before patch = %q, %v; want missing, nil", state, err)
 	}
-	if err := patchDroidHook(hook, home); err != nil {
+	if err := patchDroidHook(hook, agentConfig{Name: agentDroid}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
 	if !hasFile(filepath.Join(home, ".factory", "hooks.json")) {
 		t.Fatal("new Droid hook config was not written to ~/.factory/hooks.json")
 	}
-	if state, err := inspectDroidHook(hook, home); err != nil || state != stateSynced {
+	if state, err := inspectDroidHook(hook, agentConfig{Name: agentDroid}.paths(home)); err != nil || state != stateSynced {
 		t.Fatalf("inspect after patch = %q, %v; want synced, nil", state, err)
 	}
 }
@@ -558,7 +558,7 @@ func TestDroidHookPatchUsesLegacySettingsWithoutShadowingUnrelatedHooks(t *testi
 		Agents:  []string{agentDroid},
 	}
 
-	if err := patchDroidHook(hook, home); err != nil {
+	if err := patchDroidHook(hook, agentConfig{Name: agentDroid}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
 	if hasFile(filepath.Join(home, ".factory", "hooks.json")) {
@@ -588,7 +588,7 @@ func TestDroidHookPatchUsesPrimaryConfigWhenLegacySettingsHaveNoHooks(t *testing
 		Agents:  []string{agentDroid},
 	}
 
-	if err := patchDroidHook(hook, home); err != nil {
+	if err := patchDroidHook(hook, agentConfig{Name: agentDroid}.paths(home)); err != nil {
 		t.Fatal(err)
 	}
 	if !hasFile(filepath.Join(home, ".factory", "hooks.json")) {

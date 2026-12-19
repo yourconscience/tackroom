@@ -548,14 +548,19 @@ var auditTextExtensions = map[string]bool{
 }
 
 // scanTree scans every text file under root, with paths relative to relBase.
+// A symlinked root is walked at its target, since the harness loads it too.
 func scanTree(root, relBase string) []ruleFinding {
 	var out []ruleFinding
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	walkRoot := root
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		walkRoot = resolved
+	}
+	_ = filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
 		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") && path != root {
+			if strings.HasPrefix(d.Name(), ".") && path != walkRoot {
 				return filepath.SkipDir
 			}
 			return nil
@@ -571,7 +576,8 @@ func scanTree(root, relBase string) []ruleFinding {
 		if err != nil || !utf8.Valid(data) {
 			return nil
 		}
-		rel, _ := filepath.Rel(relBase, path)
+		sub, _ := filepath.Rel(walkRoot, path)
+		rel, _ := filepath.Rel(relBase, filepath.Join(root, sub))
 		out = append(out, scanText(filepath.ToSlash(rel), string(data))...)
 		return nil
 	})
@@ -594,7 +600,7 @@ func externalSourceItem(src externalSkillSource, home string) auditItem {
 	name := sourceName(src)
 	cachePath := filepath.Join(externalCacheDir(home), name)
 	kind := "skill"
-	if hasPluginManifest(cachePath) {
+	if hasPluginManifest(cachePath) || src.Plugin {
 		kind = "plugin"
 	}
 	item := auditItem{Kind: kind, Name: name, External: true}
@@ -615,6 +621,25 @@ func externalSourceItem(src externalSkillSource, home string) auditItem {
 		// every MCP transport, its own manifest overlay and hooks.
 		for _, rel := range []string{"mcp.json", "plugin.json", ".codex-plugin/plugin.json", "hooks/hooks.json"} {
 			if data, err := os.ReadFile(filepath.Join(cachePath, filepath.FromSlash(rel))); err == nil && len(data) <= skillAuditMaxFileSize && utf8.Valid(data) {
+				item.Findings = append(item.Findings, scanText(rel, string(data))...)
+			}
+		}
+	}
+	if src.Plugin {
+		// Claude Code and Antigravity load more of a native plugin: subagents,
+		// commands, hooks, rules, output styles, bin/ tools, and Claude Code's
+		// MCP and LSP files.
+		for _, rel := range []string{".claude-plugin", "agents", "commands", "hooks", "rules", "output-styles", "bin"} {
+			if dir := filepath.Join(cachePath, rel); hasDir(dir) {
+				item.Findings = append(item.Findings, scanTree(dir, cachePath)...)
+			}
+		}
+		for _, rel := range []string{".mcp.json", ".lsp.json", ".claude-plugin/plugin.json"} {
+			path := filepath.Join(cachePath, filepath.FromSlash(rel))
+			if info, err := os.Stat(path); err != nil || info.Size() > skillAuditMaxFileSize {
+				continue
+			}
+			if data, err := os.ReadFile(path); err == nil && utf8.Valid(data) {
 				item.Findings = append(item.Findings, scanText(rel, string(data))...)
 			}
 		}

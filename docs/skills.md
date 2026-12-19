@@ -72,6 +72,7 @@ external_skills:
 
 - `name` is optional and defaults to the repo name. Two repos with the same name need distinct names; `add` uses `<owner>-<repo>` for the second.
 - `exclude_agents: [claude]` keeps the source's skills away from the listed harnesses.
+- `plugin: true` installs the source as a native plugin in Claude Code and Antigravity instead of linking its skills there ([plugins.md](plugins.md#install-a-plugin-from-github)). `add` does not write it; add the line yourself.
 - `materialize: true` copies the selected skills into `~/.agents/skills/`, so the content is versioned in your repo and diffable on update.
 - `tackroom.lock` pins the source to an exact commit. Harnesses only ever see the pinned tree.
 - `tackroom skill update [name ...]` is the only command that advances a pin. Updates are deliberate, never implicit.

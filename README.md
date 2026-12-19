@@ -2,7 +2,7 @@
 
 # tackroom
 
-One repo for everything your coding agents read, including the parts that never port: MCP servers, hooks and subagents. 16 harnesses, each in its own format.
+Every coding agent keeps MCP servers, hooks and subagents in its own format and skills in its own folder; tackroom keeps one copy in a repo and writes it for each of them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/tackroom-dark.svg">
@@ -44,7 +44,7 @@ tackroom hosts    # every machine in crons.hosts: version, sync state, config co
 - **MCP servers**: written into each agent's own config file.
 - **Hooks**: one definition, rendered with each agent's event names.
 - **Agent roles**: Markdown roles rendered as Claude Markdown, Codex TOML, Copilot `.agent.md` and the rest.
-- **Plugins**: Claude Code plugins load in place from the repo; [agent-plugins-spec](https://agent-plugins.org) sources add their skills and MCP servers, and Codex installs them as native plugins.
+- **Plugins**: Claude Code plugins load in place from the repo; [agent-plugins-spec](https://agent-plugins.org) sources add their skills and MCP servers, and Codex installs them as native plugins; a GitHub plugin with `plugin: true` installs natively in Claude Code and Antigravity.
 
 Root instructions come along too: `~/.agents/AGENTS.md` becomes `CLAUDE.md`, `GEMINI.md` and the others.
 
@@ -58,7 +58,7 @@ Root instructions come along too: `~/.agents/AGENTS.md` becomes `CLAUDE.md`, `GE
 
 Claude Code, Codex, Factory Droid, OMP, OpenCode, Pi, Qwen Code, Cursor, Devin, Kiro, GitHub Copilot CLI, Grok Build, DeepSeek Harness, Antigravity CLI, Kimi Code and Amp. What each one gets is in the [capability matrix](https://yourconscience.github.io/tackroom/docs/harnesses/).
 
-Terminals: [`tackroom dash`](https://yourconscience.github.io/tackroom/docs/terminals/#dash), a live screen for a terminal pane with the sync state and the scheduled jobs, which the workspaces and the Rex panel below open; a `tackroom tmux` workspace for [tmux](https://yourconscience.github.io/tackroom/docs/terminals/#tmux), a `tackroom zellij` workspace for [zellij](https://yourconscience.github.io/tackroom/docs/terminals/#zellij), a panel for [Herdr](https://yourconscience.github.io/tackroom/docs/terminals/#herdr-panel) (one line to your agent from Herdr's mod gallery), a crons panel and a `tackroom tern` workspace for [Tern](https://yourconscience.github.io/tackroom/docs/terminals/#tern), and a `tackroom rex` panel with a palette action for [Rex](https://yourconscience.github.io/tackroom/docs/terminals/#rex). A recipe for [cmux](https://yourconscience.github.io/tackroom/docs/terminals/#cmux) and a menu bar item for [SwiftBar](https://yourconscience.github.io/tackroom/docs/terminals/#menu-bar) that reads `tackroom dash --json` are on the same page.
+Terminals: [`tackroom dash`](https://yourconscience.github.io/tackroom/docs/terminals/#dash), a live screen for a terminal pane with the sync state and the scheduled jobs, which the workspaces and the Rex panel below open; a `tackroom tmux` workspace for [tmux](https://yourconscience.github.io/tackroom/docs/terminals/#tmux), a `tackroom zellij` workspace for [zellij](https://yourconscience.github.io/tackroom/docs/terminals/#zellij), a panel for [Herdr](https://yourconscience.github.io/tackroom/docs/terminals/#herdr-panel) (one line to your agent from Herdr's mod gallery), a crons panel and a `tackroom tern` workspace for [Tern](https://yourconscience.github.io/tackroom/docs/terminals/#tern), and a `tackroom rex` panel with a palette action for [Rex](https://yourconscience.github.io/tackroom/docs/terminals/#rex). A recipe for [cmux](https://yourconscience.github.io/tackroom/docs/terminals/#cmux) and a menu bar item for [SwiftBar](https://yourconscience.github.io/tackroom/docs/terminals/#menu-bar) that reads `tackroom dash --json` are on the same page. Every panel, plugin and script for another program, with how to install, update and remove it, is in [`integrations/`](integrations/).
 
 ## Docs
 
@@ -69,7 +69,7 @@ Terminals: [`tackroom dash`](https://yourconscience.github.io/tackroom/docs/term
 - [Skills](https://yourconscience.github.io/tackroom/docs/skills/): writing skills, external sources, pins, audits and cooldowns
 - [Roles](https://yourconscience.github.io/tackroom/docs/roles/): role format, model tiers, per-agent output
 - [MCP servers](https://yourconscience.github.io/tackroom/docs/mcp/) and [hooks](https://yourconscience.github.io/tackroom/docs/hooks/)
-- [Plugins](https://yourconscience.github.io/tackroom/docs/plugins/): Claude Code plugins, agent-plugins-spec sources and the Claude Code and Pi panels
+- [Plugins](https://yourconscience.github.io/tackroom/docs/plugins/): Claude Code plugins, agent-plugins-spec sources, GitHub plugins and the Claude Code, Pi and bb panels
 - [Memory](https://yourconscience.github.io/tackroom/docs/memory/): a memory file in every harness, and native memory settings
 - [Crons](https://yourconscience.github.io/tackroom/docs/crons/): every scheduled job, here and over SSH
 - [Web view](https://yourconscience.github.io/tackroom/docs/view/): the dashboard, on a desktop or a phone

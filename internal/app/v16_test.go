@@ -23,10 +23,10 @@ func TestRemoteMCPServerInEveryMainFormat(t *testing.T) {
 		t.Run(agent, func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("GROK_HOME", "")
-			if err := patchMCPServer(agent, remote, home); err != nil {
+			if err := patchMCPServer(agentConfig{Name: agent}, remote, home); err != nil {
 				t.Fatal(err)
 			}
-			target, _ := mcpTargetForHarness(agent)
+			target, _ := mcpTargetForHarness(agentConfig{Name: agent})
 			data, _ := os.ReadFile(target.configPath(home))
 			for _, w := range want {
 				if !strings.Contains(string(data), w) {
@@ -36,10 +36,10 @@ func TestRemoteMCPServerInEveryMainFormat(t *testing.T) {
 			if strings.Contains(string(data), `"command"`) || strings.Contains(string(data), "command =") {
 				t.Fatalf("a remote server must not carry a command:\n%s", data)
 			}
-			if state, err := inspectMCPServer(agent, remote, home); err != nil || state != stateSynced {
+			if state, err := inspectMCPServer(agentConfig{Name: agent}, remote, home); err != nil || state != stateSynced {
 				t.Fatalf("after patch: %s, %v\n%s", state, err, data)
 			}
-			if read, err := readNativeMCPServer(agent, "docs", home); err != nil || read.URL != remote.URL {
+			if read, err := readNativeMCPServer(agentConfig{Name: agent}, "docs", home); err != nil || read.URL != remote.URL {
 				t.Fatalf("import reads the url back: %#v, %v", read, err)
 			}
 		})
@@ -52,18 +52,18 @@ func TestRemoteMCPKeepsARealHeaderValue(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("GROK_HOME", "")
 			real := mcpServerConfig{Name: "docs", Enabled: true, URL: "https://mcp.example.com/mcp", Headers: map[string]string{"Authorization": "Bearer real-secret"}}
-			if err := patchMCPServer(agent, real, home); err != nil {
+			if err := patchMCPServer(agentConfig{Name: agent}, real, home); err != nil {
 				t.Fatal(err)
 			}
 			canonical := real
 			canonical.Headers = map[string]string{"Authorization": "Bearer ${DOCS_TOKEN}"}
-			if state, err := inspectMCPServer(agent, canonical, home); err != nil || state != stateSynced {
+			if state, err := inspectMCPServer(agentConfig{Name: agent}, canonical, home); err != nil || state != stateSynced {
 				t.Fatalf("a real value satisfies a reference: %s, %v", state, err)
 			}
-			if err := patchMCPServer(agent, canonical, home); err != nil {
+			if err := patchMCPServer(agentConfig{Name: agent}, canonical, home); err != nil {
 				t.Fatal(err)
 			}
-			target, _ := mcpTargetForHarness(agent)
+			target, _ := mcpTargetForHarness(agentConfig{Name: agent})
 			if data, _ := os.ReadFile(target.configPath(home)); !strings.Contains(string(data), "real-secret") {
 				t.Fatalf("the secret was replaced:\n%s", data)
 			}
@@ -86,7 +86,7 @@ func TestRemoteMCPSkipsAgentsWithoutRemoteSupport(t *testing.T) {
 
 func TestCodexRejectsAHeaderItCannotReadFromTheEnvironment(t *testing.T) {
 	server := mcpServerConfig{Name: "docs", Enabled: true, URL: "https://mcp.example.com/mcp", Headers: map[string]string{"X-Key": "token ${KEY}"}}
-	if err := patchMCPServer(agentCodex, server, t.TempDir()); err == nil || !strings.Contains(err.Error(), "Bearer ${NAME}") {
+	if err := patchMCPServer(agentConfig{Name: agentCodex}, server, t.TempDir()); err == nil || !strings.Contains(err.Error(), "Bearer ${NAME}") {
 		t.Fatalf("want an actionable error, got %v", err)
 	}
 }

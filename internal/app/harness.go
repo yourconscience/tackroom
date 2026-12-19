@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/yourconscience/tackroom/internal/agentrole"
@@ -25,9 +26,9 @@ const (
 
 // rootInstructionsCapability describes the agent's root instructions file:
 // a symlink to AGENTS.md, or, when the config lists instructions, a file
-// tackroom composes from AGENTS.md and those files.
+// tackroom composes from AGENTS.md and those files. Its path is the harness's
+// RootDoc in defaultHarnessPaths.
 type rootInstructionsCapability struct {
-	Path     func(home string) string     // symlink path, e.g. ~/.factory/AGENTS.md
 	Expected func(repoRoot string) string // target path, e.g. <config-root>/AGENTS.md
 	// Imports means the agent expands `@path` lines, so the composed file
 	// imports its sources instead of copying them and stays live.
@@ -127,7 +128,6 @@ func initHarnesses() {
 				rootKey:    "amp.mcpServers",
 			}),
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".config", "amp", "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			IntegrationNote: "config-driven via Amp settings -> amp.skills.path",
@@ -138,15 +138,14 @@ func initHarnesses() {
 			DisplayName: "Claude Code",
 			Skills:      skillsSymlink,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentClaudeCode,
-				configPath: func(home string) string { return filepath.Join(home, ".claude.json") },
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readClaudeMCPServer,
-				rootKey:    "mcpServers",
-				defaults:   map[string]interface{}{"type": "stdio"},
-				remote:     &remoteMCP{urlKey: "url", fields: map[string]interface{}{"type": "http"}},
+				agentName: agentClaudeCode,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readClaudeMCPServer,
+				rootKey:   "mcpServers",
+				defaults:  map[string]interface{}{"type": "stdio"},
+				remote:    &remoteMCP{urlKey: "url", fields: map[string]interface{}{"type": "http"}},
 			}),
 			roles: roleRenderer(agentClaudeCode),
 			Hooks: &hookTarget{
@@ -155,11 +154,9 @@ func initHarnesses() {
 				patch:     patchClaudeHook,
 			},
 			Settings: &settingsTarget{
-				configPath: claudeHooksConfigPath,
-				format:     settingsJSON,
+				format: settingsJSON,
 			},
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".claude", "CLAUDE.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 				Imports:  true,
 			},
@@ -175,13 +172,12 @@ func initHarnesses() {
 			DisplayName: "Codex",
 			Skills:      skillsSymlink,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  "codex",
-				configPath: codexConfigPath,
-				inspect:    inspectCodexMCPServer,
-				patch:      patchCodexMCPServer,
-				remove:     removeCodexMCPServer,
-				read:       readCodexMCPServer,
-				remote:     &remoteMCP{urlKey: "url", codexHeaders: true},
+				agentName: "codex",
+				inspect:   inspectCodexMCPServer,
+				patch:     patchCodexMCPServer,
+				remove:    removeCodexMCPServer,
+				read:      readCodexMCPServer,
+				remote:    &remoteMCP{urlKey: "url", codexHeaders: true},
 			}),
 			roles: roleRenderer("codex"),
 			Hooks: &hookTarget{
@@ -190,11 +186,9 @@ func initHarnesses() {
 				patch:     patchCodexHook,
 			},
 			Settings: &settingsTarget{
-				configPath: codexConfigPath,
-				format:     settingsTOML,
+				format: settingsTOML,
 			},
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".codex", "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			TrailerExample: "Co-Authored-By: codex[bot] <codex[bot]@users.noreply.github.com>",
@@ -204,14 +198,13 @@ func initHarnesses() {
 			DisplayName: "Factory Droid",
 			Skills:      skillsSymlink,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  "droid",
-				configPath: func(home string) string { return filepath.Join(home, ".factory", "mcp.json") },
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
-				defaults:   map[string]interface{}{"type": "stdio", "disabled": false},
+				agentName: "droid",
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
+				defaults:  map[string]interface{}{"type": "stdio", "disabled": false},
 			}),
 			roles: roleRenderer("droid"),
 			Hooks: &hookTarget{
@@ -220,7 +213,6 @@ func initHarnesses() {
 				patch:     patchDroidHook,
 			},
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".factory", "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			TrailerExample: "Co-authored-by: factory-droid[bot] <factory-droid[bot]@users.noreply.github.com>",
@@ -231,13 +223,12 @@ func initHarnesses() {
 			Skills:           skillsSymlink,
 			SkillsNativeRoot: readsAgentsSkillsRoot,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentOpenCode,
-				configPath: openCodeConfigPath,
-				inspect:    inspectOpenCodeMCPServer,
-				patch:      patchOpenCodeMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readOpenCodeMCPServer,
-				rootKey:    "mcp",
+				agentName: agentOpenCode,
+				inspect:   inspectOpenCodeMCPServer,
+				patch:     patchOpenCodeMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readOpenCodeMCPServer,
+				rootKey:   "mcp",
 			}),
 			roles:           roleRenderer(agentOpenCode),
 			IntegrationNote: "skills read natively from ~/.agents/skills (mirrored into the skill root only when the config root differs)",
@@ -251,23 +242,20 @@ func initHarnesses() {
 			Detect:      detectVanillaPi,
 			Skills:      skillsSymlink,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentPi,
-				configPath: func(home string) string { return filepath.Join(home, ".pi", "agent", "mcp.json") },
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
-				remote:     &remoteMCP{urlKey: "url"},
+				agentName: agentPi,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
+				remote:    &remoteMCP{urlKey: "url"},
 			}),
 			roles: roleRenderer(agentPi),
-			Hooks: extensionHookTarget(agentPi, piExtensionHookDir),
+			Hooks: extensionHookTarget(agentPi),
 			Settings: &settingsTarget{
-				configPath: piSettingsPath,
-				format:     settingsJSON,
+				format: settingsJSON,
 			},
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".pi", "agent", "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			IntegrationNote: "MCP is built in since Pi 1.0 (older Pi needs pi-mcp-adapter); roles require pi-subagents; Agent Plugins project through managed skills and MCP",
@@ -278,24 +266,21 @@ func initHarnesses() {
 			DisplayName: "OMP",
 			Skills:      skillsSymlink,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentOMP,
-				configPath: func(home string) string { return filepath.Join(home, ".omp", "agent", "mcp.json") },
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
+				agentName: agentOMP,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
 			}),
 			roles: roleRenderer(agentOMP),
-			Hooks: extensionHookTarget(agentOMP, ompExtensionHookDir),
+			Hooks: extensionHookTarget(agentOMP),
 			Settings: &settingsTarget{
-				configPath: ompConfigPath,
-				format:     settingsYAML,
+				format: settingsYAML,
 			},
 			// OMP falls back to ~/.agents/AGENTS.md; its own file wins when
 			// present, so composed instructions and other config roots land here.
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".omp", "agent", "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 		},
@@ -308,13 +293,12 @@ func initHarnesses() {
 			},
 			Setup: patchQwenConfig,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentQwenCode,
-				configPath: qwenSettingsPath,
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
+				agentName: agentQwenCode,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
 			}),
 			roles: roleRenderer(agentQwenCode),
 			Hooks: &hookTarget{
@@ -323,7 +307,6 @@ func initHarnesses() {
 				patch:     patchQwenHook,
 			},
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".qwen", "QWEN.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			IntegrationNote: "config-driven via ~/.qwen/settings.json -> skills.directories",
@@ -340,17 +323,15 @@ func initHarnesses() {
 			Skills:           skillsSymlink,
 			SkillsNativeRoot: readsAgentsSkillsRoot,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentDevin,
-				configPath: func(home string) string { return filepath.Join(home, ".config", "devin", "mcp_config.json") },
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
-				remote:     &remoteMCP{urlKey: "url"},
+				agentName: agentDevin,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
+				remote:    &remoteMCP{urlKey: "url"},
 			}),
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".config", "devin", "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			IntegrationNote: "skills read natively from ~/.agents/skills; MCP to ~/.config/devin/mcp_config.json; roles are not rendered (Devin loads the role files in ~/.agents/agents itself when that is the config root, with their tool names as written); no hooks are written because Devin loads Claude Code's hooks by default (read_config_from.claude), as it does ~/.claude/CLAUDE.md and Claude Code's MCP servers",
@@ -367,18 +348,16 @@ func initHarnesses() {
 			DisplayName: "Kiro",
 			Skills:      skillsSymlink,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentKiro,
-				configPath: func(home string) string { return filepath.Join(home, ".kiro", "settings", "mcp.json") },
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
-				defaults:   map[string]interface{}{"disabled": false},
-				remote:     &remoteMCP{urlKey: "url"},
+				agentName: agentKiro,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
+				defaults:  map[string]interface{}{"disabled": false},
+				remote:    &remoteMCP{urlKey: "url"},
 			}),
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(home, ".kiro", "steering", "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			IntegrationNote: "skills go to ~/.kiro/skills; MCP to ~/.kiro/settings/mcp.json; root file ~/.kiro/steering/AGENTS.md; roles are not rendered (Kiro's tool category members are unverified) and hooks are not written yet",
@@ -389,14 +368,13 @@ func initHarnesses() {
 			Skills:           skillsSymlink,
 			SkillsNativeRoot: readsAgentsSkillsRoot,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentCursor,
-				configPath: func(home string) string { return filepath.Join(home, ".cursor", "mcp.json") },
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
-				remote:     &remoteMCP{urlKey: "url", envRef: func(name string) string { return "${env:" + name + "}" }},
+				agentName: agentCursor,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
+				remote:    &remoteMCP{urlKey: "url", envRef: func(name string) string { return "${env:" + name + "}" }},
 			}),
 			roles: roleRenderer(agentCursor),
 			Hooks: &hookTarget{
@@ -412,14 +390,13 @@ func initHarnesses() {
 			Skills:           skillsSymlink,
 			SkillsNativeRoot: readsAgentsSkillsRoot,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentCopilot,
-				configPath: copilotMCPConfigPath,
-				inspect:    inspectJSONMCPServer,
-				patch:      patchCopilotMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
-				defaults:   map[string]interface{}{"type": "local"},
+				agentName: agentCopilot,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchCopilotMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
+				defaults:  map[string]interface{}{"type": "local"},
 			}),
 			roles: roleRenderer(agentCopilot),
 			Hooks: &hookTarget{
@@ -428,7 +405,6 @@ func initHarnesses() {
 				patch:     patchCopilotHook,
 			},
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(copilotHome(home), "copilot-instructions.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			IntegrationNote: "skills read natively from ~/.agents/skills",
@@ -439,13 +415,12 @@ func initHarnesses() {
 			Skills:           skillsSymlink,
 			SkillsNativeRoot: readsAgentsSkillsRoot,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentGrok,
-				configPath: func(home string) string { return filepath.Join(grokHome(home), "config.toml") },
-				inspect:    inspectCodexMCPServer,
-				patch:      patchCodexMCPServer,
-				remove:     removeCodexMCPServer,
-				read:       readCodexMCPServer,
-				remote:     &remoteMCP{urlKey: "url"},
+				agentName: agentGrok,
+				inspect:   inspectCodexMCPServer,
+				patch:     patchCodexMCPServer,
+				remove:    removeCodexMCPServer,
+				read:      readCodexMCPServer,
+				remote:    &remoteMCP{urlKey: "url"},
 			}),
 			roles: roleRenderer(agentGrok),
 			Hooks: &hookTarget{
@@ -454,7 +429,6 @@ func initHarnesses() {
 				patch:     patchGrokHook,
 			},
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(grokHome(home), "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			IntegrationNote: "skills read natively from ~/.agents/skills; Grok also reads Claude Code's skills, roles, hooks and MCP and dedups them by name",
@@ -464,13 +438,12 @@ func initHarnesses() {
 			DisplayName: "Antigravity",
 			Skills:      skillsSymlink,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentAgy,
-				configPath: agyMCPConfigPath,
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
+				agentName: agentAgy,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
 			}),
 			roles: roleRenderer(agentAgy),
 			Hooks: &hookTarget{
@@ -478,10 +451,7 @@ func initHarnesses() {
 				inspect:   inspectAgyHook,
 				patch:     patchAgyHook,
 			},
-			// ~/.gemini/AGENTS.md is not used: agy loads it next to GEMINI.md,
-			// so both would inject the same text.
 			RootInstructions: &rootInstructionsCapability{
-				Path:          func(home string) string { return filepath.Join(home, ".gemini", "GEMINI.md") },
 				Expected:      func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 				NoSetupImport: true,
 			},
@@ -496,13 +466,12 @@ func initHarnesses() {
 			Skills:           skillsSymlink,
 			SkillsNativeRoot: readsAgentsSkillsRoot,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentKimi,
-				configPath: func(home string) string { return filepath.Join(kimiHome(home), "mcp.json") },
-				inspect:    inspectJSONMCPServer,
-				patch:      patchJSONMCPServer,
-				remove:     removeJSONMCPServer,
-				read:       readJSONMCPServer,
-				rootKey:    "mcpServers",
+				agentName: agentKimi,
+				inspect:   inspectJSONMCPServer,
+				patch:     patchJSONMCPServer,
+				remove:    removeJSONMCPServer,
+				read:      readJSONMCPServer,
+				rootKey:   "mcpServers",
 			}),
 			roles: roleRenderer(agentKimi),
 			Hooks: &hookTarget{
@@ -518,15 +487,13 @@ func initHarnesses() {
 			Skills:           skillsSymlink,
 			SkillsNativeRoot: dshReadsAgentsSkills,
 			MCP: mcpTargetPtr(mcpTarget{
-				agentName:  agentDSH,
-				configPath: dshPatchPath,
-				inspect:    inspectDSHMCPServer,
-				patch:      patchDSHMCPServer,
-				remove:     removeDSHMCPServer,
-				read:       readDSHMCPServer,
+				agentName: agentDSH,
+				inspect:   inspectDSHMCPServer,
+				patch:     patchDSHMCPServer,
+				remove:    removeDSHMCPServer,
+				read:      readDSHMCPServer,
 			}),
 			RootInstructions: &rootInstructionsCapability{
-				Path:     func(home string) string { return filepath.Join(dshHome(home), "AGENTS.md") },
 				Expected: func(repoRoot string) string { return filepath.Join(repoRoot, "AGENTS.md") },
 			},
 			IntegrationNote: "skills read natively from ~/.agents/skills; MCP goes to tackroom-mcp-* rows in ~/.dsh/cordis.patch.yml (every profile)",
@@ -551,34 +518,56 @@ func mcpTargetPtr(t mcpTarget) *mcpTarget {
 	return &t
 }
 
-// harnessFor returns the harness for the given agent name.
+// harnessFor returns the harness an agent entry configures.
 // Returns nil if no harness is registered (unknown agent).
-func harnessFor(name string) *harness {
-	return getHarnesses()[normalizeAgentName(name)]
+func harnessFor(agent agentConfig) *harness {
+	return getHarnesses()[agent.harnessName()]
 }
 
-// harnessDisplayName returns the human-facing product name for a harness,
-// falling back to the config key for harnesses without one registered.
-func harnessDisplayName(name string) string {
-	if h := harnessFor(name); h != nil && h.DisplayName != "" {
-		return h.DisplayName
+// harnessDisplayName returns the human-facing product name for an agent entry,
+// falling back to the config key for harnesses without one registered. An
+// entry with a name of its own keeps it, so two targets can be told apart.
+func harnessDisplayName(agent agentConfig) string {
+	h := harnessFor(agent)
+	if h == nil || h.DisplayName == "" {
+		return agent.Name
 	}
-	return name
+	if normalizeAgentName(agent.Name) != agent.harnessName() {
+		return h.DisplayName + " (" + agent.Name + ")"
+	}
+	return h.DisplayName
 }
 
-// mcpTargetForHarness returns the MCP target from the harness registry.
-// This replaces the old mcpTargets map lookup.
-func mcpTargetForHarness(agentName string) (mcpTarget, error) {
-	h := harnessFor(agentName)
+// integrationNote is the harness's note, naming the agent's own folder when
+// config_dir moves it.
+func integrationNote(agent agentConfig, home string) string {
+	h := harnessFor(agent)
+	if h == nil {
+		return ""
+	}
+	if agent.moved(home) {
+		return strings.ReplaceAll(h.IntegrationNote, defaultHarnessPaths[agent.harnessName()].Dir+"/", displayPath(agent.paths(home).Dir, home)+"/")
+	}
+	return h.IntegrationNote
+}
+
+// mcpTargetForHarness returns the MCP target from the harness registry, aimed
+// at the agent's own config file.
+func mcpTargetForHarness(agent agentConfig) (mcpTarget, error) {
+	h := harnessFor(agent)
 	if h == nil || h.MCP == nil {
-		return mcpTarget{}, fmt.Errorf("agent %q has no MCP support", agentName)
+		return mcpTarget{}, fmt.Errorf("agent %q has no MCP support", agent.Name)
 	}
-	return *h.MCP, nil
+	target := *h.MCP
+	if target.configPath == nil {
+		target.configPath = func(home string) string { return agent.paths(home).MCP }
+	}
+	return target, nil
 }
 
 // hookTargetForHarness returns the hook target from the harness registry.
-func hookTargetForHarness(agentName string) (hookTarget, bool) {
-	h := harnessFor(agentName)
+func hookTargetForHarness(agent agentConfig) (hookTarget, bool) {
+	h := harnessFor(agent)
 	if h == nil || h.Hooks == nil {
 		return hookTarget{}, false
 	}
@@ -588,13 +577,13 @@ func hookTargetForHarness(agentName string) (hookTarget, bool) {
 // hasMCPSupport returns true if the agent has MCP support registered.
 // hasRemoteMCPSupport reports whether tackroom renders remote (url) MCP
 // servers for the agent. Others skip them until someone asks.
-func hasRemoteMCPSupport(agentName string) bool {
-	target, err := mcpTargetForHarness(agentName)
+func hasRemoteMCPSupport(agent agentConfig) bool {
+	target, err := mcpTargetForHarness(agent)
 	return err == nil && target.remote != nil
 }
 
-func hasMCPSupport(agentName string) bool {
-	h := harnessFor(agentName)
+func hasMCPSupport(agent agentConfig) bool {
+	h := harnessFor(agent)
 	return h != nil && h.MCP != nil
 }
 

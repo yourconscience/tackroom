@@ -123,8 +123,7 @@ func pluginDefaultEnabled(pluginRoot string) *bool {
 	return manifest.DefaultEnabled
 }
 
-func readClaudeSettings(home string) (map[string]interface{}, error) {
-	path := claudeHooksConfigPath(home)
+func readClaudeSettings(path string) (map[string]interface{}, error) {
 	raw := map[string]interface{}{}
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -157,9 +156,10 @@ type claudePluginPlan struct {
 	Conflicts          []string
 }
 
-func planClaudePlugins(repoRoot string, home string) (claudePluginPlan, error) {
+// planClaudePlugins plans against one Claude Code settings.json.
+func planClaudePlugins(repoRoot string, settingsPath string) (claudePluginPlan, error) {
 	plan := claudePluginPlan{Set: map[string]bool{}}
-	settings, err := readClaudeSettings(home)
+	settings, err := readClaudeSettings(settingsPath)
 	if err != nil {
 		return plan, err
 	}
@@ -167,7 +167,7 @@ func planClaudePlugins(repoRoot string, home string) (claudePluginPlan, error) {
 	enabled, okEnabled := asMap(settings["enabledPlugins"])
 	for key, ok := range map[string]bool{"extraKnownMarketplaces": okKnown, "enabledPlugins": okEnabled} {
 		if !ok && settings[key] != nil {
-			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("%s: %s is not an object", claudeHooksConfigPath(home), key))
+			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("%s: %s is not an object", settingsPath, key))
 		}
 	}
 	m, ok, err := readClaudeMarketplace(repoRoot)
@@ -210,7 +210,7 @@ func planClaudePlugins(repoRoot string, home string) (claudePluginPlan, error) {
 
 	plan.Marketplace = m.Name
 	if _, taken := known[m.Name]; taken && !stringInSlice(m.Name, sameRoot) {
-		plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("marketplace %q is already registered in %s with another source", m.Name, claudeHooksConfigPath(home)))
+		plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("marketplace %q is already registered in %s with another source", m.Name, settingsPath))
 		return plan, nil
 	}
 	plan.Register = !stringInSlice(m.Name, sameRoot)
@@ -284,10 +284,10 @@ func planClaudePlugins(repoRoot string, home string) (claudePluginPlan, error) {
 }
 
 func augmentClaudePluginReport(report *agentReport, agent agentConfig, repoRoot string, home string) error {
-	if normalizeAgentName(agent.Name) != agentClaudeCode {
+	if agent.harnessName() != agentClaudeCode {
 		return nil
 	}
-	plan, err := planClaudePlugins(repoRoot, home)
+	plan, err := planClaudePlugins(repoRoot, agent.paths(home).Settings)
 	if err != nil {
 		return err
 	}
@@ -318,8 +318,8 @@ func augmentClaudePluginReport(report *agentReport, agent agentConfig, repoRoot 
 
 // syncClaudePlugins applies the current plan. Removals are skipped when the
 // caller declined them (setup's confirmation, the view's destructive list).
-func syncClaudePlugins(repoRoot string, home string, allowRemovals bool) error {
-	plan, err := planClaudePlugins(repoRoot, home)
+func syncClaudePlugins(repoRoot string, settingsPath string, allowRemovals bool) error {
+	plan, err := planClaudePlugins(repoRoot, settingsPath)
 	if err != nil {
 		return err
 	}
@@ -329,7 +329,7 @@ func syncClaudePlugins(repoRoot string, home string, allowRemovals bool) error {
 	if !plan.Register && len(plan.Set) == 0 && (!allowRemovals || len(plan.Remove)+len(plan.RemoveMarketplaces) == 0) {
 		return nil
 	}
-	settings, err := readClaudeSettings(home)
+	settings, err := readClaudeSettings(settingsPath)
 	if err != nil {
 		return err
 	}
@@ -359,7 +359,7 @@ func syncClaudePlugins(repoRoot string, home string, allowRemovals bool) error {
 	}
 	settings["extraKnownMarketplaces"] = known
 	settings["enabledPlugins"] = enabled
-	return writeJSONConfig(claudeHooksConfigPath(home), settings)
+	return writeJSONConfig(settingsPath, settings)
 }
 
 // writeJSONConfig replaces the file atomically: Claude Code watches its
@@ -384,15 +384,16 @@ func writeJSONConfig(path string, raw map[string]interface{}) error {
 	return nil
 }
 
-func applyClaudePluginSync(reports []agentReport, repoRoot string, home string) error {
+func applyClaudePluginSync(reports []agentReport, cfg config, repoRoot string, home string) error {
 	for _, report := range reports {
-		if !report.Detected || normalizeAgentName(report.Name) != agentClaudeCode {
+		agent := cfg.agent(report.Name)
+		if !report.Detected || agent.harnessName() != agentClaudeCode {
 			continue
 		}
 		if len(report.AddsPlugin)+len(report.RemovesPlugin) == 0 {
 			continue
 		}
-		if err := syncClaudePlugins(repoRoot, home, len(report.RemovesPlugin) > 0); err != nil {
+		if err := syncClaudePlugins(repoRoot, agent.paths(home).Settings, len(report.RemovesPlugin) > 0); err != nil {
 			return err
 		}
 	}
@@ -410,8 +411,8 @@ var claudePluginValidate = func(claude string, root string) ([]byte, error) {
 func checkClaudePlugins(repoRoot string, cfg config) checkResult {
 	const name = "claude plugins"
 	claude := ""
-	for _, agent := range cfg.Agents {
-		if normalizeAgentName(agent.Name) == agentClaudeCode && isDetected(agent) {
+	for _, agent := range cfg.agentsOf(agentClaudeCode) {
+		if isDetected(agent) {
 			detect := agent.Detect
 			if detect == "" {
 				detect = "claude"

@@ -51,12 +51,12 @@ func expectedAgentRoles(repoRoot string, agent agentConfig) (map[string]rendered
 }
 
 func renderAgentRole(role agentrole.Role, agent agentConfig) (string, string, bool, error) {
-	h := harnessFor(agent.Name)
+	h := harnessFor(agent)
 	if h == nil || h.roles == nil {
 		return "", "", false, nil
 	}
 	if agent.RolePreset != "" {
-		role = agentrole.ApplyPreset(role, agent.Name, agent.RolePreset)
+		role = agentrole.ApplyPreset(role, agent.harnessName(), agent.RolePreset)
 	}
 	if role.Model == "" && agent.RoleModel != "" {
 		role.Model = agent.RoleModel

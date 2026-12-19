@@ -36,7 +36,7 @@ func TestApplyAgentRootInstructionSyncCreatesMissingLink(t *testing.T) {
 }
 
 func claudeCodeRootInstructions() *rootInstructionsCapability {
-	h := harnessFor(agentClaudeCode)
+	h := harnessFor(agentConfig{Name: agentClaudeCode})
 	if h == nil || h.RootInstructions == nil {
 		panic("claude harness missing RootInstructions")
 	}
@@ -44,7 +44,7 @@ func claudeCodeRootInstructions() *rootInstructionsCapability {
 }
 
 func codexRootInstructions() *rootInstructionsCapability {
-	h := harnessFor(agentCodex)
+	h := harnessFor(agentConfig{Name: agentCodex})
 	if h == nil || h.RootInstructions == nil {
 		panic("codex harness missing RootInstructions")
 	}
@@ -52,7 +52,7 @@ func codexRootInstructions() *rootInstructionsCapability {
 }
 
 func ampRootInstructions() *rootInstructionsCapability {
-	h := harnessFor("amp")
+	h := harnessFor(agentConfig{Name: "amp"})
 	if h == nil || h.RootInstructions == nil {
 		panic("amp harness missing RootInstructions")
 	}
@@ -71,7 +71,7 @@ func TestRootInstructionsNativePaths(t *testing.T) {
 		{agentClaudeCode, claudeCodeRootInstructions(), filepath.Join(home, ".claude", "CLAUDE.md")},
 		{agentCodex, codexRootInstructions(), filepath.Join(home, ".codex", "AGENTS.md")},
 	} {
-		if got := tc.cap.Path(home); got != tc.wantLink {
+		if got := (agentConfig{Name: tc.agent}).paths(home).RootDoc; got != tc.wantLink {
 			t.Fatalf("%s Path = %q, want %q", tc.agent, got, tc.wantLink)
 		}
 		if got := tc.cap.Expected(repoRoot); got != filepath.Join(repoRoot, "AGENTS.md") {

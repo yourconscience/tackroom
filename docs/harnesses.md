@@ -1,6 +1,6 @@
 # Harnesses
 
-tackroom writes your setup into 16 coding agents, called harnesses, each in its own native format. This page is the capability matrix: what each harness gets today, the key that names it in `tackroom.yaml`, and where its files land. Look here before you rely on a surface in one harness.
+tackroom writes your setup into coding agents, called harnesses, each in its own native format. This page is the capability matrix: what each harness gets today, the key that names it in `tackroom.yaml`, and where its files land. Look here before you rely on a surface in one harness.
 
 ```bash
 tackroom status                       # per harness: synced, drifted, or not detected
@@ -24,7 +24,7 @@ tackroom sync --agents codex,kiro     # limit a run to some harnesses, by key
 | GitHub Copilot CLI | ✓ | ✓ | ~ | ✓ | - | ✓ | - |
 | Grok Build | ✓ | ✓ | ✓ | ✓ | - | ✓ | - |
 | DeepSeek Harness | ✓ | - | ~ | - | - | ✓ | - |
-| Antigravity | ✓ | ✓ | ~ | ✓ | - | ✓ | - |
+| Antigravity | ✓ | ✓ | ~ | ✓ | ~ | ✓ | - |
 | Kimi Code | ✓ | ✓ | ~ | ✓ | - | - | - |
 | Amp | ✓ | - | ~ | - | - | ✓ | - |
 
@@ -36,11 +36,12 @@ What each `~` means:
 - **MCP.** Stdio servers only. Remote servers (`mcp add --url`) reach the seven harnesses marked `✓`: Claude Code, Codex, Pi, Cursor, Devin, Kiro and Grok Build. See [mcp.md](mcp.md).
 - **Hooks, OMP and Pi.** Only `SessionStart` and `SessionEnd` map. Other events are reported as unsupported. See [hooks.md](hooks.md#which-harnesses-run-hooks).
 - **Plugins, Codex.** Only agent-plugins-spec sources with `mcp: true`, installed through `codex plugin add` ([plugins.md](plugins.md#codex-plugins)). Codex has no plugin layout for your own plugins in the config root.
+- **Plugins, Antigravity.** Only external sources with `plugin: true`, installed through `agy plugin install` ([plugins.md](plugins.md#install-a-plugin-from-github)). Antigravity has no plugin layout for your own plugins in the config root.
 
 What the Plugins and Settings columns mean:
 
-- **Plugins** is `✓` where tackroom registers a harness's own plugin format, which is Claude Code ([plugins.md](plugins.md)). Codex is `~`: tackroom installs agent-plugins-spec sources with `mcp: true` as native plugins by running `codex plugin`, tested with codex-cli 0.159.2.
-- **Plugins elsewhere.** In every other harness, skills and, with `mcp: true`, MCP servers from an agent-plugins-spec source arrive through the Skills and MCP columns.
+- **Plugins** is `✓` where tackroom registers a harness's own plugin format, which is Claude Code ([plugins.md](plugins.md)). Claude Code also installs plugins from GitHub, external sources with `plugin: true`, by running [`claude plugin`](https://code.claude.com/docs/en/plugins-reference), tested with Claude Code 2.1.347 ([plugins.md](plugins.md#install-a-plugin-from-github)). Codex is `~`: tackroom installs agent-plugins-spec sources with `mcp: true` as native plugins by running `codex plugin`, tested with codex-cli 0.159.2. Antigravity is `~`: tackroom installs sources with `plugin: true` by running `agy plugin`, tested with agy 1.5.30.
+- **Plugins elsewhere.** In every other harness, skills and, with `mcp: true`, MCP servers from an agent-plugins-spec source arrive through the Skills and MCP columns, and so do the skills of a source with `plugin: true`.
 - **Settings** means a `settings:` block under the agent entry is written into the harness's own settings file ([setup.md](setup.md#per-harness-settings)). Supported: Claude Code, Codex, Pi and OMP; the files are in the table below. Other harnesses report `settings unsupported` and ignore the block.
 
 ## Config keys and detection
@@ -97,7 +98,49 @@ Roles follow each harness's `agent_root`; the paths are in [roles.md](roles.md#w
 
 Some folders move with an environment variable: `$COPILOT_HOME`, `$GROK_HOME`, `$DSH_HOME` and `$KIMI_CODE_HOME` replace the folder of their harness, and `$XDG_CONFIG_HOME/opencode` replaces `~/.config/opencode`.
 
+An agent entry can move a folder too, with `config_dir`: see [Two accounts of one harness](#two-accounts-of-one-harness).
+
 The root files are links to `~/.agents/AGENTS.md`, or generated files when you list extra `instructions:` ([setup.md](setup.md#share-your-root-instructions)). Where the table says none, nothing is written for that surface.
+
+## Two accounts of one harness
+
+Claude Code keeps an account per config folder: `CLAUDE_CONFIG_DIR=~/.claude-work claude` signs in separately from `claude` ([Claude Code docs](https://code.claude.com/docs/en/env-vars)). To sync your setup into that folder as well, add a second entry with a name of its own, the `harness` it runs and its `config_dir`:
+
+```yaml
+agents:
+  - name: claude
+    enabled: true
+    skill_root: ~/.claude/skills
+    agent_root: ~/.claude/agents
+    detect: claude
+  - name: claude-work
+    enabled: true
+    harness: claude
+    config_dir: ~/.claude-work
+    detect: claude
+```
+
+`sync` then writes skills, roles, hooks, settings, plugins, `CLAUDE.md` and MCP servers into `~/.claude-work`. The MCP file is `~/.claude-work/.claude.json`, where Claude Code looks for it once `CLAUDE_CONFIG_DIR` is set. `skill_root` and `agent_root` follow `config_dir` too, also when the entry still has the harness's usual ones.
+
+- **Each entry is its own target.** An MCP server or hook with `agents: [claude]` does not reach `claude-work`; add the name, or leave `agents` out to reach every harness. `exclude_agents`, `--agents` and `settings:` also go by entry name.
+- **Start it with the variable.** tackroom writes the folder but starts nothing, so use an alias: `alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
+- **Home folder sessions.** Claude Code reads `.claude/` in the folder it starts in as project settings, so a `claude-work` session started in your home folder also picks up `~/.claude/settings.json`.
+- **Shared configs.** Put the entry in `tackroom.yaml` when its MCP servers and hooks are there. On a machine that has one account, turn it off in `tackroom.local.yaml` with `{name: claude-work, enabled: false, config_dir: ~/.claude-work}`. Upgrade every machine first: a tackroom that does not know `config_dir` stops on an entry without `skill_root`.
+- **One folder per entry.** Two entries that would write to the same folder are an error, and so are two sources that give two Claude Code entries a plugin of the same name.
+
+`config_dir` works for the harnesses that read a variable for their folder:
+
+| Key | Start the harness with |
+|---|---|
+| `claude` | `CLAUDE_CONFIG_DIR` |
+| `codex` | `CODEX_HOME` |
+| `pi` | `PI_CODING_AGENT_DIR` |
+| `copilot` | `COPILOT_HOME` |
+| `grok` | `GROK_HOME` |
+| `dsh` | `DSH_HOME` |
+| `kimi` | `KIMI_CODE_HOME` |
+
+For the others it is refused, because the harness would never read the moved files. It also works without a second entry: `config_dir` on `name: codex` moves that one. Native Codex plugins go only to the entry named `codex`; another Codex entry gets the same skills as links and stdio MCP servers as entries.
 
 ## Notes per harness
 
@@ -137,6 +180,8 @@ MCP servers are written as `tackroom-mcp-<name>` rows in `~/.dsh/cordis.patch.ym
 Skills go to `~/.gemini/config/skills`, roles to `~/.gemini/config/agents/<name>.md`, MCP servers to `~/.gemini/config/mcp_config.json`, and hooks to `~/.gemini/config/hooks.json`. Both Antigravity App (2.0) and Antigravity CLI (`agy`) read `~/.gemini/config/`. Only stdio MCP servers are written, and hooks cover `SessionStart`, `Stop`, `PreToolUse` and `PostToolUse`. Its root file is `~/.gemini/GEMINI.md`.
 
 Antigravity CLI also reads `~/.gemini/skills`, where releases that supported Gemini CLI could mirror your skills. tackroom no longer writes there and does not clean it up. `tackroom doctor` warns when a skill is in more than one global root `agy` loads (`~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`).
+
+An external source with `plugin: true` is installed with `agy plugin install` into `~/.gemini/config/plugins/<plugin>`, subagents included, and gets no skill links here ([plugins.md](plugins.md#install-a-plugin-from-github)).
 
 A config written before tackroom 3.4 keeps `skill_root: ~/.gemini/antigravity-cli/skills` for `agy` and has no `agent_root`, so it gets no roles. Run `tackroom setup` again to add `agent_root: ~/.gemini/config/agents`, or add the line yourself; `setup` leaves the `skill_root` you have.
 

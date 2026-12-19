@@ -2,6 +2,14 @@
 
 What changed in each release since 2.0, newest first, with what to do on every machine that shares your config root, and how to move from dotagents. How to install a new release is in [Upgrade](setup.md#upgrade).
 
+## To 3.5
+
+If you set up a tackroom panel by hand, take its new path: everything for other programs moved to `integrations/`, as the last item says. Nothing else to migrate.
+
+- New: an outside skill source with `plugin: true` installs as a native plugin in Claude Code and Antigravity, so a plugin that ships subagents and commands from its own GitHub repo, such as egm, brings all of it. It is pinned, held in cooldown and audited like any outside source. `sync` registers a `tackroom-external` marketplace and runs `claude plugin install` for Claude Code, runs `agy plugin install` for Antigravity, and removes only what it installed. The audit also scans the standard folders those plugins load from, not a folder only their manifest names. See [plugins.md](plugins.md#install-a-plugin-from-github).
+- New: a bb plugin shows tackroom in a tab in every bb thread's side panel, with Now, Crons, Config and Machines views and an action on every problem, and can send a bb notification when something starts failing. Install it with `bb plugin install git:github.com/yourconscience/tackroom@^3.5.0 --subdirectory integrations/bb`. See [plugins.md](plugins.md#tackroom-in-bb).
+- Changed: the panels, plugins and scripts for other programs moved to `integrations/<program>/`, each with a README that says how to install, update and remove it. `claude/` is now `integrations/claude-code/`, `herdr/tackroom/` is `integrations/herdr/`, and `pi/`, `rex/`, `swiftbar/` and `tern/` are under `integrations/`. Copies keep working; a symlink or a `tern plugin link` to an old path needs the new one, and the SwiftBar download is now `https://raw.githubusercontent.com/yourconscience/tackroom/main/integrations/swiftbar/tackroom.5m.sh`. The Claude Code plugin and the Pi package follow on their next update.
+
 ## To 3.4
 
 To get roles in Antigravity on a machine with an existing config, run `tackroom setup` again there, or add `agent_root: ~/.gemini/config/agents` to the `agy` agent in `tackroom.yaml`.
@@ -10,6 +18,7 @@ To get roles in Antigravity on a machine with an existing config, run `tackroom 
 - New: `role_preset` in `tackroom.yaml`, for the whole config or for one agent, resolves the tiers `fast`, `balanced` and `strong`, and roles with no `model`, to one model family: `anthropic`, `openai`, `google`, `grok`, `deepseek`, `chinese` or `us`. Claude Code, Codex and Grok Build skip a preset entry from another vendor. See [roles.md](roles.md#model-family-presets-role_preset).
 - New: `model` in a role takes the vendor-neutral tiers `fast`, `balanced` and `strong`, next to `haiku`, `sonnet` and `opus`.
 - Changed: a new config gives Antigravity `skill_root: ~/.gemini/config/skills`, the root Antigravity App and `agy` share, in place of `~/.gemini/antigravity-cli/skills`. An existing config keeps the root it has. `tackroom doctor` warns when a skill is in more than one root `agy` loads ([harnesses.md](harnesses.md#antigravity)).
+- Changed: `tackroom doctor` warns about an `AGENTS.md` over 16KB, up from 8KB.
 
 ## To 3.3
 
@@ -43,7 +52,7 @@ Nothing to migrate by hand.
 
 Nothing to migrate by hand.
 
-- Changed: the Overview of the Herdr panel has a new layout: a header with the short hash of your config, a counts strip, a grid with an icon and one cell per surface for each harness, Failing and Needs attention with counts and one row per machine, outside skills as chips, actions as bordered buttons and a footer that stays in place. Copy the two mods from `herdr/tackroom/mods/` again, as the [recipe](https://github.com/yourconscience/tackroom/blob/main/herdr/tackroom/RECIPE.md) says; nothing else changes.
+- Changed: the Overview of the Herdr panel has a new layout: a header with the short hash of your config, a counts strip, a grid with an icon and one cell per surface for each harness, Failing and Needs attention with counts and one row per machine, outside skills as chips, actions as bordered buttons and a footer that stays in place. Copy the two mods from `herdr/tackroom/mods/` again, as the [recipe](https://github.com/yourconscience/tackroom/blob/main/integrations/herdr/RECIPE.md) says; nothing else changes.
 - Changed: `tackroom dash` is laid out as the Herdr panel's Overview and counts what fails and what needs attention as it does: an answer such as `1 failing, 5 need attention` with a line under it, the counts in a box, the harnesses as a grid, the machines in `crons.hosts` (it now runs `tackroom hosts` every 5 minutes, as the crons collect), the jobs in Failing, Last run failed and Everything else groups listed by their short names, and the selected job in a card at the bottom. The keys and what they do are unchanged. See [terminals.md](terminals.md#dash).
 - Changed: `tackroom rex` toggles a tackroom panel in the Rex session it runs in, instead of opening a session labelled `tackroom`. The panel is `tackroom dash` floating at the right edge of the window, at full height; a second run hides it, a third shows it again, and `q` in the dash closes it. Run it in a Rex pane, or bind the new Toggle tackroom Panel action. A `tackroom` session from an earlier release stays until you close it. See [terminals.md](terminals.md#rex).
 - Changed: `rex/tackroom.lua` has Toggle tackroom Panel in place of Open tackroom Workspace and Open tackroom Crons, whose crons table the panel's dash already shows. Copy the file again.

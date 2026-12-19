@@ -12,18 +12,6 @@ import (
 // Antigravity App and Antigravity CLI share ~/.gemini/config for global skills,
 // custom agents, MCP servers, and hooks (https://antigravity.google/docs/skills).
 
-func agyConfigDir(home string) string {
-	return filepath.Join(home, ".gemini", "config")
-}
-
-func agyMCPConfigPath(home string) string {
-	return filepath.Join(agyConfigDir(home), "mcp_config.json")
-}
-
-func agyHooksConfigPath(home string) string {
-	return filepath.Join(agyConfigDir(home), "hooks.json")
-}
-
 // agyHookEvent maps canonical (Claude Code) events to Antigravity CLI's hook
 // events. The matcher-group form applies to the tool events only.
 func agyHookEvent(event string) (name string, toolEvent bool, ok bool) {
@@ -71,12 +59,12 @@ func readAgyHooks(path string) (map[string]interface{}, error) {
 	return raw, nil
 }
 
-func inspectAgyHook(hook hookConfig, home string) (string, error) {
+func inspectAgyHook(hook hookConfig, p harnessPaths) (string, error) {
 	want, ok := agyHookEntry(hook)
 	if !ok {
 		return stateUnsupported, nil
 	}
-	raw, err := readAgyHooks(agyHooksConfigPath(home))
+	raw, err := readAgyHooks(p.Hooks)
 	if err != nil {
 		return stateMissing, err
 	}
@@ -92,12 +80,12 @@ func inspectAgyHook(hook hookConfig, home string) (string, error) {
 	return stateDrifted, nil
 }
 
-func patchAgyHook(hook hookConfig, home string) error {
+func patchAgyHook(hook hookConfig, p harnessPaths) error {
 	entry, ok := agyHookEntry(hook)
 	if !ok {
 		return nil
 	}
-	path := agyHooksConfigPath(home)
+	path := p.Hooks
 	raw, err := readAgyHooks(path)
 	if err != nil {
 		return err
@@ -276,9 +264,9 @@ func checkAgyDuplicateSkills(_ string, home string, cfg config) checkResult {
 		label string
 		dir   string
 	}{
-		{"~/.gemini/config/skills", filepath.Join(home, ".gemini", "config", "skills")},
-		{"~/.gemini/antigravity-cli/skills", filepath.Join(home, ".gemini", "antigravity-cli", "skills")},
-		{"~/.gemini/skills", filepath.Join(home, ".gemini", "skills")},
+		{"~/.gemini/config/skills", agentConfig{Name: agentAgy}.paths(home).Skills},
+		{"~/.gemini/antigravity-cli/skills", filepath.Join(harnessDir(agentAgy, home), "antigravity-cli", "skills")},
+		{"~/.gemini/skills", filepath.Join(harnessDir(agentAgy, home), "skills")},
 	}
 	locations := map[string][]string{}
 	for _, r := range roots {

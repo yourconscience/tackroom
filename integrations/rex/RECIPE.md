@@ -3,11 +3,11 @@
 [Rex](https://www.superlogical.com/rex) is the terminal multiplexer by Superlogical, with sessions, windows, blocks, a `rex` CLI and Lua configuration. tackroom works with it in two ways and never edits Rex's configuration:
 
 - `tackroom rex` shows or hides the tackroom panel in the Rex session it runs in.
-- `rex/tackroom.lua`, which you add to your own Rex config, puts the same toggle in Rex's command palette, where you can bind it to a key.
+- `integrations/rex/tackroom.lua`, which you add to your own Rex config, puts the same toggle in Rex's command palette, where you can bind it to a key.
 
 ## The panel
 
-The panel is `tackroom dash`, a terminal program with the sync state and your scheduled jobs, with Run now, Pause and Resume for launchd jobs and Sync. Its keys are in [terminals.md](../docs/terminals.md#dash). Rex has no plugin API for custom panes, so the panel is a terminal pane in one of Rex's floating layers: at the right edge of the window, at full height, over the panes there, which keep their size.
+The panel is `tackroom dash`, a terminal program with the sync state and your scheduled jobs, with Run now, Pause and Resume for launchd jobs and Sync. Its keys are in [terminals.md](../../docs/terminals.md#dash). Rex has no plugin API for custom panes, so the panel is a terminal pane in one of Rex's floating layers: at the right edge of the window, at full height, over the panes there, which keep their size.
 
 Run `tackroom rex` (or `tackroom rex --config PATH` with the path of a non-default `tackroom.yaml`) in a Rex pane:
 
@@ -39,9 +39,9 @@ The first two only read: the session's windows and panes, and the width in colum
 1. Put `tackroom.lua` beside Rex's `init.lua`, which is `$XDG_CONFIG_HOME/rex/init.lua`, else `~/.config/rex/init.lua` (or the file `REX_CONFIG` names). Rex's `require` loads Lua files from that folder. From a tackroom checkout:
 
    ```sh
-   ln -s "$PWD/rex/tackroom.lua" "${XDG_CONFIG_HOME:-$HOME/.config}/rex/tackroom.lua"
+   ln -s "$PWD/integrations/rex/tackroom.lua" "${XDG_CONFIG_HOME:-$HOME/.config}/integrations/rex/tackroom.lua"
    # or copy it:
-   cp rex/tackroom.lua "${XDG_CONFIG_HOME:-$HOME/.config}/rex/"
+   cp integrations/rex/tackroom.lua "${XDG_CONFIG_HOME:-$HOME/.config}/rex/"
    ```
 
 2. Add one line to `init.lua`:

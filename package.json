@@ -1,6 +1,6 @@
 {
   "name": "tackroom-pi",
-  "version": "3.3.0",
+  "version": "3.5.0",
   "private": true,
   "description": "tackroom in Pi: sync status and scheduled jobs behind /tackroom. Installed with pi install, not npm; the npm wrapper for the CLI is in npm/.",
   "license": "MIT",
@@ -10,7 +10,7 @@
   },
   "keywords": ["pi-package"],
   "pi": {
-    "extensions": ["./pi/extensions/tackroom.ts"],
+    "extensions": ["./integrations/pi/extensions/tackroom.ts"],
     "skills": [],
     "prompts": [],
     "themes": []
