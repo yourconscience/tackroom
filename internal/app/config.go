@@ -178,7 +178,7 @@ func validateConfig(cfg *config, home string, expand bool) error {
 		if cfg.Agents[i].Name == "" {
 			return errors.New("config agent name cannot be empty")
 		}
-		if cfg.Agents[i].SkillRoot == "" && cfg.Agents[i].ConfigDir == "" {
+		if cfg.Agents[i].SkillRoot == "" && cfg.Agents[i].ConfigDir == "" && (!cfg.isOverlay || expand) {
 			return fmt.Errorf("config agent %s is missing skill_root", cfg.Agents[i].Name)
 		}
 		if _, ok := seen[cfg.Agents[i].Name]; ok {
@@ -201,7 +201,7 @@ func validateConfig(cfg *config, home string, expand bool) error {
 				packages[j] = pkg
 			}
 			cfg.Agents[i].Packages = &packages
-			if cfg.Agents[i].harnessName() != agentPi {
+			if cfg.Agents[i].harnessName() != agentPi && (expand || !cfg.isOverlay || harnessFor(cfg.Agents[i]) != nil) {
 				return fmt.Errorf("config agent %s does not support packages", cfg.Agents[i].Name)
 			}
 		}

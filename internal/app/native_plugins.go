@@ -183,37 +183,64 @@ type nativePluginPlan struct {
 // for agent to its source directory: what any Claude Code target wants, and
 // what another target still has installed, since a removal there can have been
 // declined and Claude Code reads the plugin through this file.
-func claudeMarketplaceSources(cfg config, agent agentConfig, home string) map[string]string {
+func claudeMarketplaceSources(cfg config, agent agentConfig, home string) (map[string]string, map[string]string, error) {
 	sources := map[string]string{}
+	conflicts := map[string]string{}
+	record := func(name, source string) {
+		if prev, ok := sources[name]; ok && prev != source {
+			if _, noted := conflicts[name]; !noted {
+				conflicts[name] = source
+			}
+			return
+		}
+		sources[name] = source
+	}
+	wantedByTarget := map[string]map[string]bool{}
+	for _, target := range cfg.agentsOf(agentClaudeCode) {
+		plugins, _ := nativePluginSources(cfg, home, target.Name)
+		names := make(map[string]bool, len(plugins))
+		for _, p := range plugins {
+			names[p.Name] = true
+		}
+		wantedByTarget[target.Name] = names
+	}
 	var onDisk struct {
 		Plugins []map[string]string `json:"plugins"`
 	}
-	_ = readJSONFile(claudeExternalMarketplacePath(home), &onDisk)
+	if err := readJSONFile(claudeExternalMarketplacePath(home), &onDisk); err != nil && !os.IsNotExist(err) {
+		return nil, nil, fmt.Errorf("read %s: %w", claudeExternalMarketplacePath(home), err)
+	}
 	for _, other := range cfg.agentsOf(agentClaudeCode) {
 		if other.Name == agent.Name {
 			continue
 		}
+		installedPath := filepath.Join(other.paths(home).Plugins, "installed_plugins.json")
 		var installed struct {
 			Plugins map[string]json.RawMessage `json:"plugins"`
 		}
-		_ = readJSONFile(filepath.Join(other.paths(home).Plugins, "installed_plugins.json"), &installed)
+		if err := readJSONFile(installedPath, &installed); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, nil, fmt.Errorf("read %s: %w", installedPath, err)
+		}
 		for _, entry := range onDisk.Plugins {
-			if _, ok := installed.Plugins[entry["name"]+"@"+claudeExternalMarketplace]; ok {
-				sources[entry["name"]] = entry["source"]
+			name := entry["name"]
+			if wantedByTarget[other.Name][name] {
+				continue
+			}
+			if _, ok := installed.Plugins[name+"@"+claudeExternalMarketplace]; ok {
+				record(name, entry["source"])
 			}
 		}
 	}
-	wanted := map[string]bool{}
 	for _, target := range cfg.agentsOf(agentClaudeCode) {
 		plugins, _ := nativePluginSources(cfg, home, target.Name)
 		for _, p := range plugins {
-			if !wanted[p.Name] {
-				wanted[p.Name] = true
-				sources[p.Name] = "./" + p.Source
-			}
+			record(p.Name, "./"+p.Source)
 		}
 	}
-	return sources
+	return sources, conflicts, nil
 }
 
 // planClaudeExternalPlugins reads the agent's own Claude Code files; it never
@@ -222,10 +249,19 @@ func planClaudeExternalPlugins(cfg config, agent agentConfig, home string) (nati
 	plugins, _ := nativePluginSources(cfg, home, agent.Name)
 	paths := agent.paths(home)
 	plan := nativePluginPlan{Suffix: "@" + claudeExternalMarketplace}
-	sources := claudeMarketplaceSources(cfg, agent, home)
+	sources, conflicts, err := claudeMarketplaceSources(cfg, agent, home)
+	if err != nil {
+		return plan, err
+	}
 	for _, p := range plugins {
+		other := ""
 		if listed := sources[p.Name]; listed != "./"+p.Source {
-			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("plugin %q comes from source %s here and from %s in another Claude Code target, and they share one marketplace; use one source for both", p.Name, p.Source, strings.TrimPrefix(listed, "./")))
+			other = listed
+		} else if conflict := conflicts[p.Name]; conflict != "" {
+			other = conflict
+		}
+		if other != "" {
+			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("plugin %q comes from source %s here and from %s in another Claude Code target, and they share one marketplace; use one source for both", p.Name, p.Source, strings.TrimPrefix(other, "./")))
 		}
 	}
 	if len(plan.Conflicts) > 0 {

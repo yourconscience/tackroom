@@ -221,7 +221,7 @@ func setupTargets(cfg *config, merged config, override string, home string) ([]a
 	var builtin []string
 	named := map[string]bool{}
 	for _, part := range strings.Split(override, ",") {
-		if agent := cfg.agent(part); normalizeAgentName(agent.Name) != agent.harnessName() {
+		if agent := merged.agent(part); normalizeAgentName(agent.Name) != agent.harnessName() {
 			named[normalizeAgentName(agent.Name)] = true
 		} else if agent.Name != "" {
 			builtin = append(builtin, agent.Name)
@@ -234,7 +234,7 @@ func setupTargets(cfg *config, merged config, override string, home string) ([]a
 			return nil, err
 		}
 		for _, agent := range found {
-			entries := cfg.agentsOf(agent.Name)
+			entries := merged.agentsOf(agent.Name)
 			isNamed := func(entry agentConfig) bool { return normalizeAgentName(entry.Name) == agent.Name }
 			if len(builtin) > 0 || len(entries) == 0 || slices.ContainsFunc(entries, isNamed) {
 				detected = append(detected, agent)
@@ -248,15 +248,15 @@ func setupTargets(cfg *config, merged config, override string, home string) ([]a
 		}
 	}
 	for i := range cfg.Agents {
-		agent := &cfg.Agents[i]
-		if agent.Name == agent.harnessName() || !isDetected(*agent) {
+		if named[cfg.Agents[i].Name] && cfg.Agents[i].Name != cfg.Agents[i].harnessName() && isDetected(cfg.Agents[i]) {
+			cfg.Agents[i].Enabled = true
+		}
+	}
+	for _, entry := range merged.Agents {
+		if entry.Name == entry.harnessName() || !isDetected(entry) {
 			continue
 		}
-		if named[agent.Name] {
-			agent.Enabled = true
-		}
-		entry := merged.agent(agent.Name)
-		if named[agent.Name] || (entry.Enabled && strings.TrimSpace(override) == "") {
+		if named[entry.Name] || (entry.Enabled && strings.TrimSpace(override) == "") {
 			detected = append(detected, merged.settled(entry, home))
 		}
 	}
