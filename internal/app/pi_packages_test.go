@@ -153,7 +153,7 @@ func TestPiPackageSyncRejectsNullSettings(t *testing.T) {
 	if err := augmentPiPackageReport(&agentReport{}, agentConfig{Name: agentPi, Packages: &packages}, home); err == nil {
 		t.Fatal("expected null settings to be rejected")
 	}
-	if err := syncPiPackages(home, packages); err == nil {
+	if err := syncPiPackages(path, packages); err == nil {
 		t.Fatal("expected null settings to be rejected without panic")
 	}
 }
