@@ -260,8 +260,6 @@ func nativeHookIsManaged(entry nativeHookEntry, cfg config) bool {
 		switch entry.Harness {
 		case agentCursor:
 			event, ok = cursorHookEvent(event)
-		case agentGemini:
-			event, ok = geminiHookEvent(event)
 		default:
 			ok = true
 		}
