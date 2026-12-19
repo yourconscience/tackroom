@@ -90,14 +90,22 @@ func runSetup(opts runOptions) error {
 	if err != nil {
 		return err
 	}
-	detected, err := detectDefaultAgents(opts.Agents)
+	// The folders are this machine's: tackroom.local.yaml can move or turn off
+	// an entry. A first setup has no merged config to read yet.
+	merged := cfg
+	if configExisted {
+		merged, err = loadConfig("", home, planConfig)
+		if err != nil {
+			return err
+		}
+	}
+	detected, err := setupTargets(&cfg, merged, opts.Agents, home)
 	if err != nil {
 		return err
 	}
 	if len(detected) == 0 {
 		return errors.New("no supported agents detected on PATH")
 	}
-	upsertSetupAgents(&cfg, detected)
 
 	// --json and --dry-run must exit before any mutation.
 	planned := setupPlannedActions(opts)
@@ -351,7 +359,7 @@ func offerGitInit(repoRoot string, streams setupIO) (bool, string, string) {
 }
 
 func patchAgentConfig(agent agentConfig, home string, repoRoot string, cfg config) (bool, error) {
-	h := harnessFor(agent.Name)
+	h := harnessFor(agent)
 	if h != nil && h.Setup != nil {
 		return h.Setup(home, repoRoot, cfg)
 	}
@@ -407,7 +415,7 @@ func ampSettingsPathForRoots(repoRoot string, home string) string {
 			return path
 		}
 	}
-	return defaultAmpSettingsPath(filepath.Join(home, ".config", "amp"))
+	return defaultAmpSettingsPath(harnessDir(agentAmp, home))
 }
 
 func existingAmpSettingsPath(configDir string) string {

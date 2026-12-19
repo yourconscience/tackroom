@@ -124,7 +124,7 @@ func (d *configDocument) reloadLocked() error {
 	case err != nil:
 		return fmt.Errorf("read local config %s: %w", d.localPath, err)
 	default:
-		localNode, local, decodeErr := decodeConfigDocument(localBytes, d.home, false)
+		localNode, local, decodeErr := decodeConfigDocument(localBytes, d.home, true)
 		if decodeErr != nil {
 			return fmt.Errorf("validate local config %s: %w", d.localPath, decodeErr)
 		}
@@ -144,7 +144,7 @@ func (d *configDocument) reloadLocked() error {
 	return nil
 }
 
-func decodeConfigDocument(data []byte, home string, expand bool) (yaml.Node, config, error) {
+func decodeConfigDocument(data []byte, home string, overlay bool) (yaml.Node, config, error) {
 	var node yaml.Node
 	if err := yaml.Unmarshal(data, &node); err != nil {
 		return yaml.Node{}, config{}, fmt.Errorf("yaml decode: %w", err)
@@ -153,7 +153,8 @@ func decodeConfigDocument(data []byte, home string, expand bool) (yaml.Node, con
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return yaml.Node{}, config{}, fmt.Errorf("yaml decode: %w", err)
 	}
-	if err := validateConfig(&cfg, home, expand); err != nil {
+	cfg.isOverlay = overlay
+	if err := validateConfig(&cfg, home, false); err != nil {
 		return yaml.Node{}, config{}, err
 	}
 	return node, cfg, nil
@@ -382,7 +383,7 @@ func (d *configDocument) validateRawLocked(layer configLayer, raw []byte) (confi
 	if layer == configLayerEffective {
 		return config{}, errReadOnlyLayer
 	}
-	_, candidate, err := decodeConfigDocument(raw, d.home, false)
+	_, candidate, err := decodeConfigDocument(raw, d.home, layer == configLayerLocal)
 	if err != nil {
 		return config{}, err
 	}

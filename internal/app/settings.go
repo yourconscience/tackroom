@@ -26,25 +26,10 @@ const (
 
 // settingsTarget is a harness settings file tackroom patches key by key.
 // Only the keys declared under an agent's `settings:` block are written;
-// every other key in the file is preserved.
+// every other key in the file is preserved. Its path is the agent's Settings
+// path (defaultHarnessPaths).
 type settingsTarget struct {
-	configPath func(home string) string
-	format     settingsFormat
-}
-
-func (t settingsTarget) path(home string) string {
-	return t.configPath(home)
-}
-
-// ompConfigPath is the OMP settings file (YAML).
-func ompConfigPath(home string) string {
-	return filepath.Join(home, ".omp", "agent", "config.yml")
-}
-
-// codexConfigPath is the Codex config file (TOML), shared by its MCP servers
-// and its settings.
-func codexConfigPath(home string) string {
-	return filepath.Join(home, ".codex", "config.toml")
+	format settingsFormat
 }
 
 // settingsManagedKeys lists the dotted keys each harness already manages
@@ -714,7 +699,7 @@ func augmentSettingsReport(report *agentReport, agent agentConfig, home string) 
 	if agent.Settings == nil {
 		return nil
 	}
-	h := harnessFor(agent.Name)
+	h := harnessFor(agent)
 	if h == nil || h.Settings == nil {
 		report.UnsupportedSetting = append(report.UnsupportedSetting, sortedSettingKeys(agent.Settings)...)
 		return nil
@@ -723,7 +708,7 @@ func augmentSettingsReport(report *agentReport, agent agentConfig, home string) 
 	if err != nil {
 		return err
 	}
-	path := h.Settings.path(home)
+	path := agent.paths(home).Settings
 	raw, _, _, err := readSettingsRaw(path, h.Settings.format)
 	if err != nil {
 		return err
@@ -755,7 +740,7 @@ func applyAgentSettingsSync(reports []agentReport, selected []agentConfig, home 
 		if !ok || !report.Detected || len(report.UpdatesSetting) == 0 {
 			continue
 		}
-		h := harnessFor(agent.Name)
+		h := harnessFor(agent)
 		if h == nil || h.Settings == nil {
 			continue
 		}
@@ -763,7 +748,7 @@ func applyAgentSettingsSync(reports []agentReport, selected []agentConfig, home 
 		if err != nil {
 			return err
 		}
-		if err := applySettingsSync(h.Settings.path(home), h.Settings.format, values, home); err != nil {
+		if err := applySettingsSync(agent.paths(home).Settings, h.Settings.format, values, home); err != nil {
 			return fmt.Errorf("%s settings: %w", agent.Name, err)
 		}
 	}

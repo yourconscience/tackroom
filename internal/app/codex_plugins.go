@@ -37,8 +37,8 @@ func codexMarketplaceFilePath(home string) string {
 	return filepath.Join(externalCacheDir(home), ".agents", "plugins", "marketplace.json")
 }
 
-func codexInstalledPluginDir(home string, name string) string {
-	return filepath.Join(home, ".codex", "plugins", "cache", codexMarketplaceName, name)
+func codexInstalledPluginDir(cfg config, home string, name string) string {
+	return filepath.Join(cfg.agent(agentCodex).paths(home).Plugins, "cache", codexMarketplaceName, name)
 }
 
 // codexPluginSources lists the sources Codex gets as native plugins, and the
@@ -89,7 +89,8 @@ func codexPluginSources(cfg config, home string) ([]codexPluginSource, []string)
 
 // codexAgent returns the configured Codex agent when it is detected. A disabled
 // agent still counts: `--agents codex` syncs it, and its plugins must not look
-// stale then.
+// stale then. Only the entry named codex gets native plugins; another Codex
+// target gets the same skills and MCP servers as links and entries.
 func codexAgent(cfg config) (agentConfig, bool) {
 	for _, agent := range cfg.Agents {
 		if normalizeAgentName(agent.Name) == agentCodex && isDetected(agent) {
@@ -142,7 +143,7 @@ func planCodexPlugins(cfg config, home string) (codexPluginPlan, error) {
 	}
 	plan.MarketplaceDrift = !bytes.Equal(onDisk, plan.Marketplace)
 
-	configPath := codexConfigPath(home)
+	configPath := cfg.agent(agentCodex).paths(home).Settings
 	data, err := os.ReadFile(configPath)
 	if err != nil && !os.IsNotExist(err) {
 		return plan, fmt.Errorf("read %s: %w", configPath, err)
@@ -184,7 +185,7 @@ func planCodexPlugins(cfg config, home string) (codexPluginPlan, error) {
 			plan.Disabled = append(plan.Disabled, id+" (disabled in config.toml)")
 			continue
 		}
-		current, err := codexPluginCurrent(home, p)
+		current, err := codexPluginCurrent(cfg, home, p)
 		if err != nil {
 			return plan, err
 		}
@@ -208,8 +209,8 @@ func planCodexPlugins(cfg config, home string) (codexPluginPlan, error) {
 // codexPluginCurrent reports whether Codex's installed copy of the plugin
 // matches tackroom's cached source. Comparing trees needs no state file; .git is
 // ignored because the cache's git metadata changes with every fetch.
-func codexPluginCurrent(home string, p codexPluginSource) (bool, error) {
-	versions, err := os.ReadDir(codexInstalledPluginDir(home, p.Name))
+func codexPluginCurrent(cfg config, home string, p codexPluginSource) (bool, error) {
+	versions, err := os.ReadDir(codexInstalledPluginDir(cfg, home, p.Name))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return false, nil
@@ -221,7 +222,7 @@ func codexPluginCurrent(home string, p codexPluginSource) (bool, error) {
 		if !version.IsDir() {
 			continue
 		}
-		equal, err := externalTreesEqual(cachePath, filepath.Join(codexInstalledPluginDir(home, p.Name), version.Name()), true)
+		equal, err := externalTreesEqual(cachePath, filepath.Join(codexInstalledPluginDir(cfg, home, p.Name), version.Name()), true)
 		if err != nil {
 			return false, err
 		}
@@ -261,12 +262,12 @@ func augmentCodexPluginReport(report *agentReport, agent agentConfig, cfg config
 }
 
 // codexPluginRun runs `codex plugin <args>` with CODEX_HOME pinned to the
-// config home tackroom manages; a var so tests can stand in for codex.
-var codexPluginRun = func(codex string, home string, args ...string) ([]byte, error) {
+// config folder tackroom manages; a var so tests can stand in for codex.
+var codexPluginRun = func(codex string, codexHome string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, codex, append([]string{"plugin"}, args...)...)
-	cmd.Env = append(os.Environ(), "CODEX_HOME="+filepath.Join(home, ".codex"))
+	cmd.Env = append(os.Environ(), "CODEX_HOME="+codexHome)
 	return cmd.CombinedOutput()
 }
 
@@ -299,19 +300,20 @@ func syncCodexPlugins(cfg config, home string, allowRemovals bool) error {
 		if err != nil {
 			return fmt.Errorf("codex plugins: %s not found on PATH", detect)
 		}
+		paths := agent.paths(home)
 		backedUp := false
 		run := func(args ...string) error {
 			if !backedUp {
 				// Codex refuses a CODEX_HOME that does not exist yet.
-				if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o755); err != nil {
+				if err := os.MkdirAll(paths.Dir, 0o755); err != nil {
 					return fmt.Errorf("codex plugins: %w", err)
 				}
-				if err := backupNativeConfig(codexConfigPath(home), newConflictBackupDir(home), home); err != nil {
-					return fmt.Errorf("codex plugins: back up %s: %w", codexConfigPath(home), err)
+				if err := backupNativeConfig(paths.Settings, newConflictBackupDir(home), home); err != nil {
+					return fmt.Errorf("codex plugins: back up %s: %w", paths.Settings, err)
 				}
 				backedUp = true
 			}
-			out, err := codexPluginRun(codex, home, args...)
+			out, err := codexPluginRun(codex, paths.Dir, args...)
 			if err != nil {
 				reason := strings.TrimSpace(string(out))
 				if reason == "" {

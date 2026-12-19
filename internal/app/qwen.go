@@ -11,7 +11,7 @@ import (
 )
 
 func qwenSettingsPath(home string) string {
-	return filepath.Join(home, ".qwen", "settings.json")
+	return agentConfig{Name: agentQwenCode}.paths(home).MCP
 }
 
 func patchQwenConfig(home string, repoRoot string, _ config) (bool, error) {
@@ -129,8 +129,8 @@ func inspectQwenAgent(agent agentConfig, expected map[string]string, agentsSkill
 	if err := inspectAgentRoles(&report, filepath.Dir(agentsSkillRoot), agent); err != nil {
 		return agentReport{}, err
 	}
-	if h := harnessFor(agent.Name); h != nil && h.RootInstructions != nil {
-		if err := inspectRootInstructions(&report, h.RootInstructions, filepath.Dir(agentsSkillRoot), home, cfg.Instructions); err != nil {
+	if h := harnessFor(agent); h != nil && h.RootInstructions != nil {
+		if err := inspectRootInstructions(&report, h.RootInstructions, agent.paths(home).RootDoc, filepath.Dir(agentsSkillRoot), home, cfg.Instructions); err != nil {
 			return agentReport{}, err
 		}
 	}

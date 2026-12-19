@@ -1,11 +1,5 @@
 package app
 
-import "path/filepath"
-
-func cursorHooksConfigPath(home string) string {
-	return filepath.Join(home, ".cursor", "hooks.json")
-}
-
 // cursorHookEvent maps canonical (Claude Code) events to Cursor's hook names,
 // following Cursor's own Claude Code compatibility table.
 func cursorHookEvent(event string) (string, bool) {
@@ -30,18 +24,18 @@ func cursorHookEvent(event string) (string, bool) {
 	return "", false
 }
 
-func inspectCursorHook(hook hookConfig, home string) (string, error) {
+func inspectCursorHook(hook hookConfig, p harnessPaths) (string, error) {
 	event, ok := cursorHookEvent(hook.Event)
 	if !ok {
 		return stateUnsupported, nil
 	}
-	return inspectVersionedHookFile(cursorHooksConfigPath(home), event, hook)
+	return inspectVersionedHookFile(p.Hooks, event, hook)
 }
 
-func patchCursorHook(hook hookConfig, home string) error {
+func patchCursorHook(hook hookConfig, p harnessPaths) error {
 	event, ok := cursorHookEvent(hook.Event)
 	if !ok {
 		return nil
 	}
-	return patchVersionedHookFile(cursorHooksConfigPath(home), event, hook)
+	return patchVersionedHookFile(p.Hooks, event, hook)
 }

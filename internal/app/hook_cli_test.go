@@ -34,7 +34,7 @@ func TestMissingHookTarget(t *testing.T) {
 
 func TestRemoveNativeHookEntriesScopesRemovalToMatchedEvent(t *testing.T) {
 	home := t.TempDir()
-	path := codexHooksConfigPath(home)
+	path := agentConfig{Name: agentCodex}.paths(home).Hooks
 	command := "~/.agents/hooks/shared.sh"
 	writeSyncTestFile(t, path, []byte(`{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"`+command+`"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"`+command+`"}]}]}}`))
 

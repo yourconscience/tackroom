@@ -189,7 +189,7 @@ func detectNativeSkills(agent agentConfig, skillRoot string, canonicalSkills str
 }
 
 func detectNativeRoles(agent agentConfig, agentRoot string, canonicalAgents string) ([]detectedEntry, error) {
-	h := harnessFor(agent.Name)
+	h := harnessFor(agent)
 	if h == nil || h.roles == nil || agentRoot == "" {
 		return nil, nil
 	}
@@ -221,10 +221,10 @@ func detectNativeRoles(agent agentConfig, agentRoot string, canonicalAgents stri
 }
 
 func detectNativeMCPServers(agent agentConfig, cfg config, home string) ([]detectedEntry, error) {
-	if !hasMCPSupport(agent.Name) {
+	if !hasMCPSupport(agent) {
 		return nil, nil
 	}
-	names, err := nativeMCPServerNames(agent.Name, home)
+	names, err := nativeMCPServerNames(agent, home)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +237,7 @@ func detectNativeMCPServers(agent agentConfig, cfg config, home string) ([]detec
 		if _, ok := existing[name]; ok {
 			continue
 		}
-		server, err := readNativeMCPServer(agent.Name, name, home)
+		server, err := readNativeMCPServer(agent, name, home)
 		if err != nil {
 			continue
 		}

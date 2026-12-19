@@ -94,7 +94,7 @@ func runSkillSourcesList(args []string, out io.Writer) error {
 		configured = append(configured, item)
 	}
 	outside := []installedSource{}
-	for _, found := range detectInstalledSources(home) {
+	for _, found := range detectInstalledSources(cfg, home) {
 		if !sourceConfigured(cfg, found.Repo, found.Path) {
 			outside = append(outside, found)
 		}
@@ -192,14 +192,28 @@ func sourceConfigured(cfg config, repo string, sub string) bool {
 
 // detectInstalledSources lists skill sources installed by Claude Code plugins
 // and by `npx skills`. Unreadable or missing registries are skipped.
-func detectInstalledSources(home string) []installedSource {
-	found := append(detectClaudePluginSources(home), detectNpxSkillSources(home)...)
+func detectInstalledSources(cfg config, home string) []installedSource {
+	claudes := cfg.agentsOf(agentClaudeCode)
+	if len(claudes) == 0 {
+		claudes = []agentConfig{{Name: agentClaudeCode}}
+	}
+	var found []installedSource
+	seen := map[string]bool{}
+	for _, agent := range claudes {
+		for _, source := range detectClaudePluginSources(agent.paths(home).Plugins) {
+			// Two Claude Code targets can have the same plugin.
+			if key := source.Repo + "\x00" + source.Path + "\x00" + source.Via; !seen[key] {
+				seen[key] = true
+				found = append(found, source)
+			}
+		}
+	}
+	found = append(found, detectNpxSkillSources(home)...)
 	sort.SliceStable(found, func(i, j int) bool { return found[i].Repo < found[j].Repo })
 	return found
 }
 
-func detectClaudePluginSources(home string) []installedSource {
-	pluginsDir := filepath.Join(home, ".claude", "plugins")
+func detectClaudePluginSources(pluginsDir string) []installedSource {
 	var installed struct {
 		Plugins map[string][]struct {
 			InstallPath string `json:"installPath"`
@@ -390,7 +404,7 @@ func runSkillSourcesSearch(args []string, out io.Writer) error {
 		return err
 	}
 	installed := map[string]string{}
-	for _, found := range detectInstalledSources(home) {
+	for _, found := range detectInstalledSources(cfg, home) {
 		installed[strings.ToLower(found.Repo)] = found.Via
 	}
 	for i := range sources {
@@ -595,9 +609,11 @@ func runSkillSourcesAdd(args []string, in io.Reader, out io.Writer, interactive 
 		}
 	}
 
-	if plugin := matchingClaudePlugin(home, githubSlug(repoURL), sub); plugin != "" && agentEnabled(cfg, agentClaudeCode) {
-		src.ExcludeAgents = []string{agentClaudeCode}
-		fmt.Fprintf(out, "Claude Code already has this source as plugin %s; tackroom adds it for the other agents only.\n", plugin)
+	for _, agent := range cfg.agentsOf(agentClaudeCode) {
+		if plugin := matchingClaudePlugin(agent.paths(home).Plugins, githubSlug(repoURL), sub); plugin != "" && agent.Enabled {
+			src.ExcludeAgents = append(src.ExcludeAgents, agent.Name)
+			fmt.Fprintf(out, "%s already has this source as plugin %s; tackroom adds it for the other agents only.\n", harnessDisplayName(agent), plugin)
+		}
 	}
 
 	// A --latest head is in cooldown like any new pin until it is 72 hours old; an
@@ -723,15 +739,6 @@ func safeSourceName(name string) bool {
 func taken(cfg config, name string) bool {
 	for _, src := range cfg.ExternalSkills {
 		if strings.EqualFold(sourceName(src), name) {
-			return true
-		}
-	}
-	return false
-}
-
-func agentEnabled(cfg config, name string) bool {
-	for _, agent := range cfg.Agents {
-		if normalizeAgentName(agent.Name) == name && agent.Enabled {
 			return true
 		}
 	}
@@ -1100,11 +1107,11 @@ func checkCanonicalSkillTargets(selected []sourceSkill, cachePath string, repoRo
 
 // matchingClaudePlugin names the Claude Code plugin that installs the same
 // repo (and path), or "".
-func matchingClaudePlugin(home string, repo string, sub string) string {
+func matchingClaudePlugin(pluginsDir string, repo string, sub string) string {
 	if repo == "" {
 		return ""
 	}
-	for _, found := range detectClaudePluginSources(home) {
+	for _, found := range detectClaudePluginSources(pluginsDir) {
 		if !strings.EqualFold(found.Repo, repo) {
 			continue
 		}

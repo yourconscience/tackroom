@@ -9,19 +9,6 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// kimiHome resolves Kimi Code CLI's data root, honoring $KIMI_CODE_HOME
-// (https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/data-locations.md).
-func kimiHome(home string) string {
-	if env := strings.TrimSpace(os.Getenv("KIMI_CODE_HOME")); env != "" {
-		return env
-	}
-	return filepath.Join(home, ".kimi-code")
-}
-
-func kimiConfigPath(home string) string {
-	return filepath.Join(kimiHome(home), "config.toml")
-}
-
 // kimiHookEvent maps canonical (Claude Code) events to Kimi Code CLI's hook
 // events, which share their names. Notification is left out: Kimi fires it
 // for background task changes, not for permission prompts.
@@ -63,12 +50,12 @@ func kimiHookRules(path string, content string) ([]kimiHookRule, error) {
 	return doc.Hooks, nil
 }
 
-func inspectKimiHook(hook hookConfig, home string) (string, error) {
+func inspectKimiHook(hook hookConfig, p harnessPaths) (string, error) {
 	event, ok := kimiHookEvent(hook.Event)
 	if !ok {
 		return stateUnsupported, nil
 	}
-	path := kimiConfigPath(home)
+	path := p.Hooks
 	content, err := readKimiConfig(path)
 	if err != nil {
 		return stateMissing, err
@@ -90,12 +77,12 @@ func inspectKimiHook(hook hookConfig, home string) (string, error) {
 	return state, nil
 }
 
-func patchKimiHook(hook hookConfig, home string) error {
+func patchKimiHook(hook hookConfig, p harnessPaths) error {
 	event, ok := kimiHookEvent(hook.Event)
 	if !ok {
 		return nil
 	}
-	path := kimiConfigPath(home)
+	path := p.Hooks
 	content, err := readKimiConfig(path)
 	if err != nil {
 		return err

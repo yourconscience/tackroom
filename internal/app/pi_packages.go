@@ -8,17 +8,13 @@ import (
 	"slices"
 )
 
-func piSettingsPath(home string) string {
-	return filepath.Join(home, ".pi", "agent", "settings.json")
-}
-
 func augmentPiPackageReport(report *agentReport, agent agentConfig, home string) error {
-	if agent.Name != agentPi || agent.Packages == nil {
+	if agent.harnessName() != agentPi || agent.Packages == nil {
 		return nil
 	}
 	packages := *agent.Packages
 
-	actual, exact, err := readPiPackages(home)
+	actual, exact, err := readPiPackages(agent.paths(home).Settings)
 	if err != nil {
 		return err
 	}
@@ -47,8 +43,7 @@ func augmentPiPackageReport(report *agentReport, agent agentConfig, home string)
 // readPiPackages returns exact=false when settings contain filtered object-form
 // package entries. Tackroom' string-list declaration intentionally replaces
 // those entries so the canonical machine setup remains reproducible.
-func readPiPackages(home string) ([]string, bool, error) {
-	path := piSettingsPath(home)
+func readPiPackages(path string) ([]string, bool, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil, true, nil
@@ -83,8 +78,7 @@ func readPiPackages(home string) ([]string, bool, error) {
 	return packages, true, nil
 }
 
-func syncPiPackages(home string, packages []string) error {
-	path := piSettingsPath(home)
+func syncPiPackages(path string, packages []string) error {
 	raw := map[string]interface{}{}
 	data, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -123,10 +117,10 @@ func applyAgentPackageSync(reports []agentReport, selected []agentConfig, home s
 	}
 	for _, report := range reports {
 		agent, ok := byName[report.Name]
-		if !ok || !report.Detected || agent.Name != agentPi || agent.Packages == nil || len(report.UpdatesPackage) == 0 {
+		if !ok || !report.Detected || agent.harnessName() != agentPi || agent.Packages == nil || len(report.UpdatesPackage) == 0 {
 			continue
 		}
-		if err := syncPiPackages(home, *agent.Packages); err != nil {
+		if err := syncPiPackages(agent.paths(home).Settings, *agent.Packages); err != nil {
 			return err
 		}
 	}

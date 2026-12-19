@@ -1,11 +1,5 @@
 package app
 
-import "path/filepath"
-
-func geminiSettingsPath(home string) string {
-	return filepath.Join(home, ".gemini", "settings.json")
-}
-
 // geminiHookEvent maps canonical (Claude Code) events to Gemini CLI's hook
 // events in ~/.gemini/settings.json.
 func geminiHookEvent(event string) (string, bool) {
@@ -40,18 +34,18 @@ func nativeGeminiHook(hook hookConfig) (hookConfig, bool) {
 	return hook, true
 }
 
-func inspectGeminiHook(hook hookConfig, home string) (string, error) {
+func inspectGeminiHook(hook hookConfig, p harnessPaths) (string, error) {
 	native, ok := nativeGeminiHook(hook)
 	if !ok {
 		return stateUnsupported, nil
 	}
-	return inspectNestedJSONHook(geminiSettingsPath(home), native)
+	return inspectNestedJSONHook(p.Hooks, native)
 }
 
-func patchGeminiHook(hook hookConfig, home string) error {
+func patchGeminiHook(hook hookConfig, p harnessPaths) error {
 	native, ok := nativeGeminiHook(hook)
 	if !ok {
 		return nil
 	}
-	return patchNestedJSONHook(geminiSettingsPath(home), native)
+	return patchNestedJSONHook(p.Hooks, native)
 }

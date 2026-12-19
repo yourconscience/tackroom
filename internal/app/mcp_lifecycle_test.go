@@ -13,7 +13,7 @@ func TestRemoveCodexMCPServerLeavesABrokenFileAlone(t *testing.T) {
 	configPath := filepath.Join(home, ".codex", "config.toml")
 	broken := "[mcp_servers.gone]\ncommand = \"x\"\n\n[mcp_servers.broken\ncommand = = \"y\"\n"
 	writeSyncTestFile(t, configPath, []byte(broken))
-	if err := removeMCPServer(agentCodex, "gone", home); err == nil {
+	if err := removeMCPServer(agentConfig{Name: agentCodex}, "gone", home); err == nil {
 		t.Fatal("removing from an unparseable config should fail")
 	}
 	if data, _ := os.ReadFile(configPath); string(data) != broken {
@@ -77,10 +77,10 @@ func TestSyncRemovesMCPServersDroppedFromTackroomYAML(t *testing.T) {
 		t.Fatalf("second sync: %v\n%s", err, out.String())
 	}
 	for _, agent := range []string{agentClaudeCode, agentCodex} {
-		if state, err := inspectMCPServer(agent, mcpServerConfig{Name: "gone"}, home); err != nil || state != stateMissing {
+		if state, err := inspectMCPServer(agentConfig{Name: agent}, mcpServerConfig{Name: "gone"}, home); err != nil || state != stateMissing {
 			t.Fatalf("%s still has the removed server: %s, %v", agent, state, err)
 		}
-		if state, err := inspectMCPServer(agent, mcpServerConfig{Name: "keep", Command: "keep-mcp"}, home); err != nil || state != stateSynced {
+		if state, err := inspectMCPServer(agentConfig{Name: agent}, mcpServerConfig{Name: "keep", Command: "keep-mcp"}, home); err != nil || state != stateSynced {
 			t.Fatalf("%s lost the kept server: %s, %v", agent, state, err)
 		}
 	}
@@ -121,7 +121,7 @@ func TestSyncNeverClaimsAServerTheUserAlreadyHad(t *testing.T) {
 	if err := runSync(runOptions{ConfigPath: configPath, Stdout: &bytes.Buffer{}}); err != nil {
 		t.Fatalf("second sync: %v", err)
 	}
-	if state, err := inspectMCPServer(agentCodex, mcpServerConfig{Name: "mine", Command: "mine-mcp"}, home); err != nil || state != stateSynced {
+	if state, err := inspectMCPServer(agentConfig{Name: agentCodex}, mcpServerConfig{Name: "mine", Command: "mine-mcp"}, home); err != nil || state != stateSynced {
 		t.Fatalf("a server tackroom never wrote was removed: %s, %v", state, err)
 	}
 }
@@ -144,7 +144,7 @@ func TestMCPRemoveCleansUpUntrackedMatchingCopies(t *testing.T) {
 `)
 	// As written by a release that did not record ownership.
 	for _, agent := range []string{agentClaudeCode, agentCodex} {
-		if err := patchMCPServer(agent, mcpServerConfig{Name: "old", Command: "old-mcp"}, home); err != nil {
+		if err := patchMCPServer(agentConfig{Name: agent}, mcpServerConfig{Name: "old", Command: "old-mcp"}, home); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,7 +155,7 @@ func TestMCPRemoveCleansUpUntrackedMatchingCopies(t *testing.T) {
 		t.Fatalf("sync: %v", err)
 	}
 	for _, agent := range []string{agentClaudeCode, agentCodex} {
-		if state, err := inspectMCPServer(agent, mcpServerConfig{Name: "old"}, home); err != nil || state != stateMissing {
+		if state, err := inspectMCPServer(agentConfig{Name: agent}, mcpServerConfig{Name: "old"}, home); err != nil || state != stateMissing {
 			t.Fatalf("%s still has the removed server: %s, %v", agent, state, err)
 		}
 	}

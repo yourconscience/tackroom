@@ -36,7 +36,7 @@ func writeClaudePluginFixture(t *testing.T, root string, marketplace string, plu
 
 func writeClaudeSettingsForTest(t *testing.T, home string, settings string) {
 	t.Helper()
-	path := claudeHooksConfigPath(home)
+	path := agentConfig{Name: agentClaudeCode}.paths(home).Settings
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func writeClaudeSettingsForTest(t *testing.T, home string, settings string) {
 
 func readClaudeSettingsForTest(t *testing.T, home string) map[string]interface{} {
 	t.Helper()
-	data, err := os.ReadFile(claudeHooksConfigPath(home))
+	data, err := os.ReadFile(agentConfig{Name: agentClaudeCode}.paths(home).Settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestClaudePluginSyncRegistersDirectoryMarketplace(t *testing.T) {
 	if want := []string{"quiet (defaultEnabled: false)"}; !reflect.DeepEqual(report.DisabledPlugin, want) {
 		t.Fatalf("disabled = %#v, want %#v", report.DisabledPlugin, want)
 	}
-	if err := applyClaudePluginSync([]agentReport{report}, root, home); err != nil {
+	if err := applyClaudePluginSync([]agentReport{report}, config{}, root, home); err != nil {
 		t.Fatal(err)
 	}
 
@@ -146,7 +146,7 @@ func TestClaudePluginSyncKeepsUserDisableAndPrunesStale(t *testing.T) {
 			"keep@team": false,
 		},
 	}
-	if err := writeJSONConfig(claudeHooksConfigPath(home), settings); err != nil {
+	if err := writeJSONConfig(agentConfig{Name: agentClaudeCode}.paths(home).Settings, settings); err != nil {
 		t.Fatal(err)
 	}
 
@@ -160,7 +160,7 @@ func TestClaudePluginSyncKeepsUserDisableAndPrunesStale(t *testing.T) {
 	if isReportSynced(report) {
 		t.Fatal("report with stale plugins must not be synced")
 	}
-	if err := applyClaudePluginSync([]agentReport{report}, root, home); err != nil {
+	if err := applyClaudePluginSync([]agentReport{report}, config{}, root, home); err != nil {
 		t.Fatal(err)
 	}
 
@@ -186,7 +186,7 @@ func TestClaudePluginRenameCarriesUserDisable(t *testing.T) {
 	if want := []string{"a@mine", "b@mine", "marketplace mine"}; !reflect.DeepEqual(sortedCopy(report.StalePlugin), want) {
 		t.Fatalf("stale = %#v", report.StalePlugin)
 	}
-	if err := applyClaudePluginSync([]agentReport{report}, root, home); err != nil {
+	if err := applyClaudePluginSync([]agentReport{report}, config{}, root, home); err != nil {
 		t.Fatal(err)
 	}
 	got := readClaudeSettingsForTest(t, home)
@@ -207,7 +207,7 @@ func TestClaudePluginSyncHonorsDeclinedRemovals(t *testing.T) {
 
 	report := claudePluginReport(t, root, home)
 	report.RemovesPlugin = nil // setup's confirmation was declined
-	if err := applyClaudePluginSync([]agentReport{report}, root, home); err != nil {
+	if err := applyClaudePluginSync([]agentReport{report}, config{}, root, home); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]interface{}{"gone@mine": true, "a@mine": true, "b@mine": true}
@@ -232,7 +232,7 @@ func TestClaudePluginConflicts(t *testing.T) {
 			home := t.TempDir()
 			writeClaudePluginFixture(t, root, tc.marketplace, twoPlugins)
 			writeClaudeSettingsForTest(t, home, tc.settings)
-			before, _ := os.ReadFile(claudeHooksConfigPath(home))
+			before, _ := os.ReadFile(agentConfig{Name: agentClaudeCode}.paths(home).Settings)
 
 			report := claudePluginReport(t, root, home)
 			if len(report.Conflicts) != 1 || !strings.Contains(report.Conflicts[0], tc.want) {
@@ -241,10 +241,10 @@ func TestClaudePluginConflicts(t *testing.T) {
 			if len(report.AddsPlugin)+len(report.RemovesPlugin) != 0 {
 				t.Fatalf("a conflict must plan no changes: %#v", report)
 			}
-			if err := syncClaudePlugins(root, home, true); err == nil {
+			if err := syncClaudePlugins(root, agentConfig{Name: agentClaudeCode}.paths(home).Settings, true); err == nil {
 				t.Fatal("sync must refuse a conflicting plan")
 			}
-			if after, _ := os.ReadFile(claudeHooksConfigPath(home)); string(after) != string(before) {
+			if after, _ := os.ReadFile(agentConfig{Name: agentClaudeCode}.paths(home).Settings); string(after) != string(before) {
 				t.Fatalf("settings changed despite conflict:\n%s", after)
 			}
 		})
@@ -263,7 +263,7 @@ func TestClaudePluginRemovedMarketplaceIsCleanedUp(t *testing.T) {
 	if want := []string{"a@mine", "marketplace mine"}; !reflect.DeepEqual(sortedCopy(report.StalePlugin), want) {
 		t.Fatalf("stale = %#v", report.StalePlugin)
 	}
-	if err := applyClaudePluginSync([]agentReport{report}, root, home); err != nil {
+	if err := applyClaudePluginSync([]agentReport{report}, config{}, root, home); err != nil {
 		t.Fatal(err)
 	}
 	got := readClaudeSettingsForTest(t, home)
@@ -295,10 +295,10 @@ func TestClaudePluginSurfaceOffWithoutMarketplace(t *testing.T) {
 	if len(report.MissingPlugin)+len(report.ManagedPlugin)+len(report.StalePlugin) != 0 {
 		t.Fatalf("unexpected report: %#v", report)
 	}
-	if err := syncClaudePlugins(root, home, true); err != nil {
+	if err := syncClaudePlugins(root, agentConfig{Name: agentClaudeCode}.paths(home).Settings, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(claudeHooksConfigPath(home)); !os.IsNotExist(err) {
+	if _, err := os.Stat(agentConfig{Name: agentClaudeCode}.paths(home).Settings); !os.IsNotExist(err) {
 		t.Fatalf("settings.json must not be created without a marketplace: %v", err)
 	}
 }
@@ -375,7 +375,7 @@ func TestClaudePluginSyncWritesThroughSymlinkedSettings(t *testing.T) {
 	if err := os.WriteFile(target, []byte(`{"theme":"dark"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	link := claudeHooksConfigPath(home)
+	link := agentConfig{Name: agentClaudeCode}.paths(home).Settings
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ func TestClaudePluginSyncWritesThroughSymlinkedSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := syncClaudePlugins(root, home, true); err != nil {
+	if err := syncClaudePlugins(root, agentConfig{Name: agentClaudeCode}.paths(home).Settings, true); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {

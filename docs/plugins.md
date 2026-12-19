@@ -95,7 +95,7 @@ tackroom status      # plugins (1)   acme@tackroom
 - **A `tackroom` marketplace from another source.** Reported as a conflict, and nothing is written for plugins.
 - **Failures.** If `codex` is not on `PATH` or a `codex plugin` call fails, `sync` reports an error for the Codex plugin surface; the other surfaces of that sync still apply. `status`, `sync --dry-run`, `doctor` and the views never run `codex`: they read `~/.codex/config.toml`, the generated marketplace and Codex's plugin cache.
 
-`sync` backs up `~/.codex/config.toml` before the first `codex` call of a run, and runs `codex` with `CODEX_HOME` set to `~/.codex`. Tested with codex-cli 0.159.2; tackroom does not check the version. Whether a Codex session loads the plugin's skills and tools is Codex's behavior, not checked by `sync`.
+`sync` backs up `~/.codex/config.toml` before the first `codex` call of a run, and runs `codex` with `CODEX_HOME` set to `~/.codex`. With a `config_dir` on the `codex` entry, both are in that folder instead. Tested with codex-cli 0.159.2; tackroom does not check the version. Whether a Codex session loads the plugin's skills and tools is Codex's behavior, not checked by `sync`.
 
 ## Install a plugin from GitHub
 
@@ -129,7 +129,7 @@ tackroom status      # claude: plugins (1) egm@tackroom-external   agy: plugins 
 - **Same plugin name in two sources.** Neither is installed into that harness, with a warning.
 - **Failures.** If `claude` or `agy` is not on `PATH` or a call fails, `sync` reports an error for that harness's plugins; the other surfaces of that sync still apply. `status`, `sync --dry-run`, `doctor` and the views never run `claude` or `agy` for these plugins. They read Claude Code's `~/.claude/plugins/known_marketplaces.json`, `installed_plugins.json` and `~/.claude/settings.json`, and Antigravity's `~/.gemini/config/config.json`, `~/.gemini/config/plugins/` and tackroom's record.
 
-`sync` backs up `~/.claude/settings.json` or `~/.gemini/config/config.json` before the first CLI call of a run, and runs the CLI with `HOME` set to the home tackroom manages and without `CLAUDE_CONFIG_DIR`. Tested with Claude Code 2.1.347 and agy 1.5.30; tackroom does not check versions.
+`sync` backs up `~/.claude/settings.json` or `~/.gemini/config/config.json` before the first CLI call of a run, and runs the CLI with `HOME` set to the home tackroom manages and without `CLAUDE_CONFIG_DIR`. A Claude Code entry with a [`config_dir`](harnesses.md#two-accounts-of-one-harness) gets its plugins in that folder: there `claude` runs with `CLAUDE_CONFIG_DIR` set to it, and the settings backed up are that folder's. Tested with Claude Code 2.1.347 and agy 1.5.30; tackroom does not check versions.
 
 ## tackroom in Claude Code and Pi
 

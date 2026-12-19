@@ -188,6 +188,12 @@ func collectRestoreItems(backupDir string, home string) ([]restoreItem, error) {
 				continue
 			}
 			childRel := filepath.Join(rel, entry.Name())
+			if rel == "" && entry.Name() == "abs" && entry.IsDir() {
+				if err := walk(childRel); err != nil {
+					return err
+				}
+				continue
+			}
 			target := restoreTargetFor(childRel, home)
 			source := filepath.Join(backupDir, childRel)
 			if entry.IsDir() {
