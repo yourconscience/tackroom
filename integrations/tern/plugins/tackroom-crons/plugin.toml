@@ -1,13 +1,18 @@
 schema = 1
 id = "tackroom-crons"
-name = "tackroom crons"
-version = "0.1.0"
-description = "tackroom's cron inventory as a Tern block: host health, per-host jobs, and Run now / Pause / Resume, from `tackroom cron collect` and the `tackroom cron` verbs."
+name = "tackroom"
+version = "0.2.0"
+description = "tackroom as a Tern block: the dash answer with Sync, every cron job with Run now / Pause / Resume and Log, and every machine with Fix, from the tackroom CLI."
 icon = "clock"
 host = "host.luau"
 window = "window.luau"
 
 [[blocks]]
-id = "crons"
-title = "Crons"
+id = "tackroom"
+title = "tackroom"
 palette = true
+
+[[blocks]]
+id = "crons"
+title = "tackroom crons"
+palette = false

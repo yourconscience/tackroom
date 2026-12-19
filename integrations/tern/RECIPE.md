@@ -30,9 +30,9 @@ tern focus <shell> --json
 - Needs `tackroom` on the PATH Tern runs programs with, or the dash pane reports command-not-found.
 - `--config` is passed to the dash only when given; both panes open in the folder that holds the config file.
 
-## Crons panel
+## tackroom block
 
-The `tackroom-crons` plugin adds a block that shows every cron job tackroom collects, with Run now / Pause / Resume for launchd jobs. From a tackroom checkout:
+The `tackroom-crons` plugin adds a block with three tabs: Now (the dash's answer, with Sync after showing the plan), Crons (every cron job tackroom collects, with Run now / Pause / Resume for launchd jobs and Log) and Machines (every machine in `crons.hosts`, with Fix). From a tackroom checkout:
 
 ```
 tern plugin link ./integrations/tern/plugins/tackroom-crons
@@ -40,7 +40,7 @@ tern plugin link ./integrations/tern/plugins/tackroom-crons
 tern plugin install ./integrations/tern/plugins/tackroom-crons
 ```
 
-Open it with **Open tackroom crons** in the palette, or `Ctrl+Alt+C`. Details: [`plugins/tackroom-crons/RECIPE.md`](plugins/tackroom-crons/RECIPE.md).
+Open it with **Open tackroom** in the palette, or `Ctrl+Alt+C`. Details: [`plugins/tackroom-crons/RECIPE.md`](plugins/tackroom-crons/RECIPE.md).
 
 ## Not planned
 
