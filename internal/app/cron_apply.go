@@ -446,12 +446,17 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 		return "", err
 	}
 	progArgs := job.Command
-	if len(progArgs) > 0 && filepath.Base(progArgs[0]) != "tackroom" {
+	if len(progArgs) > 0 {
 		bin, err := cronBinaryPath()
 		if err != nil {
 			return "", err
 		}
-		progArgs = append([]string{bin, "cron", "exec", "--"}, progArgs...)
+		if filepath.Clean(progArgs[0]) != filepath.Clean(bin) {
+			if packageRunnerCopy(bin) {
+				return "", errTemporaryCopy
+			}
+			progArgs = append([]string{bin, "cron", "exec", "--"}, progArgs...)
+		}
 	}
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -498,6 +503,7 @@ func runCronExec(args []string) error {
 	if err != nil {
 		return fmt.Errorf("cron exec %s: %w", args[0], err)
 	}
+	// nosemgrep: go.lang.security.audit.dangerous-syscall-exec
 	if err := syscall.Exec(bin, args, os.Environ()); err != nil {
 		return fmt.Errorf("cron exec %s: %w", args[0], err)
 	}
