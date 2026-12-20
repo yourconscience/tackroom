@@ -739,7 +739,7 @@ func (p *probeData) launchd() ([]cronJob, cronAccess) {
 		if prog, ok := plist["Program"].(string); ok && len(args) == 0 {
 			args = []string{prog}
 		}
-		job.Command = shellJoin(args)
+		job.Command = shellJoin(unwrapCronExec(args))
 		checked := append([]string{}, args...)
 		if wd, ok := plist["WorkingDirectory"].(string); ok {
 			checked = append(checked, wd)

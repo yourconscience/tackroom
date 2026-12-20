@@ -445,6 +445,14 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	progArgs := job.Command
+	if len(progArgs) > 0 && filepath.Base(progArgs[0]) != "tackroom" {
+		bin, err := cronBinaryPath()
+		if err != nil {
+			return "", err
+		}
+		progArgs = append([]string{bin, "cron", "exec", "--"}, progArgs...)
+	}
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -453,7 +461,7 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 `)
 	fmt.Fprintf(&b, "\t<key>Label</key>\n\t<string>%s</string>\n", xmlEscape(ownedLaunchdPrefix+job.ID))
 	b.WriteString("\t<key>ProgramArguments</key>\n\t<array>\n")
-	for _, arg := range job.Command {
+	for _, arg := range progArgs {
 		fmt.Fprintf(&b, "\t\t<string>%s</string>\n", xmlEscape(arg))
 	}
 	b.WriteString("\t</array>\n")
@@ -473,6 +481,42 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 	log := xmlEscape(cronLogPath(home, job.ID))
 	fmt.Fprintf(&b, "\t</array>\n\t<key>StandardOutPath</key>\n\t<string>%s</string>\n\t<key>StandardErrorPath</key>\n\t<string>%s</string>\n</dict>\n</plist>\n", log, log)
 	return b.String(), nil
+}
+
+// runCronExec replaces the current process with the target command. Launchd
+// plists route non-tackroom jobs through `tackroom cron exec -- <cmd...>` so
+// macOS Login Items & Extensions groups every owned job under one `tackroom`
+// entry instead of registering (and re-alerting on) each individual binary.
+func runCronExec(args []string) error {
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
+	if len(args) == 0 {
+		return errors.New("usage: tackroom cron exec -- COMMAND [ARG...]")
+	}
+	bin, err := exec.LookPath(args[0])
+	if err != nil {
+		return fmt.Errorf("cron exec %s: %w", args[0], err)
+	}
+	if err := syscall.Exec(bin, args, os.Environ()); err != nil {
+		return fmt.Errorf("cron exec %s: %w", args[0], err)
+	}
+	return nil
+}
+
+// unwrapCronExec strips a leading `<tackroom> cron exec [--]` wrapper so cron
+// listings display the actual job command.
+func unwrapCronExec(args []string) []string {
+	if len(args) >= 4 && filepath.Base(args[0]) == "tackroom" && args[1] == "cron" && args[2] == "exec" {
+		rest := args[3:]
+		if len(rest) > 0 && rest[0] == "--" {
+			rest = rest[1:]
+		}
+		if len(rest) > 0 {
+			return rest
+		}
+	}
+	return args
 }
 
 func systemdQuote(arg string) string {

@@ -352,6 +352,9 @@ func run(args []string) error {
 	case "hosts":
 		return runHostsCommand(args[1:])
 	case "cron":
+		if len(args) > 1 && args[1] == "exec" {
+			return runCronExec(args[2:])
+		}
 		if len(args) > 1 && args[1] == "collect" {
 			return runCronCollect(args[2:])
 		}
