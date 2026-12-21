@@ -964,13 +964,24 @@ export function TackroomTab() {
     });
   for (const machine of dash?.machines ?? []) {
     if (machine.health === "ok") continue;
+    const blocked = machine.host === "local" && machine.summary.startsWith("Pull blocked");
     const dirty = machine.host === "local" && /uncommitted/.test(machine.summary);
     problems.push({
       key: `machine:${machine.host}`,
       health: machine.health,
       title: hostName(machine.host),
       detail: machine.summary,
-      actions: dirty
+      actions: blocked
+        ? [
+            { label: "Show changes", icon: "FileText", onClick: () => { setView("machines"); void showChanges(); } },
+            {
+              label: "Ask agent to unblock",
+              icon: "Bot",
+              onClick: () =>
+                ask(`tackroom: my config root cannot pull from its remote: ${machine.summary}. Find which local changes block the fast-forward, keep the ones that differ from upstream, and bring it up to date. Do not push or discard work without asking.`),
+            },
+          ]
+        : dirty
         ? [
             { label: "Show changes", icon: "FileText", onClick: () => { setView("machines"); void showChanges(); } },
             {

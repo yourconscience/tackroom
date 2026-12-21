@@ -168,6 +168,25 @@ type pullState struct {
 	// LastSuccess is the RFC3339 UTC time of the last successful pull; empty
 	// when the pull has never succeeded.
 	LastSuccess string `json:"last_success,omitempty"`
+	// Blocked is true when the remote answered but the config root could not
+	// fast-forward to it: local changes in the way, or diverged history. That
+	// needs a person; a remote that could not be reached does not.
+	Blocked bool `json:"blocked,omitempty"`
+	// Behind counts the upstream commits a blocked pull could not take.
+	Behind int `json:"behind,omitempty"`
+	// Root is the config root pulled. The record is per user, so a pull of
+	// another config root does not speak for this one.
+	Root string `json:"root,omitempty"`
+}
+
+// failedPull is the recorded pull failure of repoRoot, if the last pull
+// recorded was of that root and failed.
+func failedPull(repoRoot, home string) (pullState, bool) {
+	state, err := readPullState(home)
+	if err != nil || !state.Failed || (state.Root != "" && state.Root != repoRoot) {
+		return pullState{}, false
+	}
+	return state, true
 }
 
 func pullStatePath(home string) string {
@@ -231,13 +250,16 @@ func shouldPull(repoRoot string) bool {
 // pullFailureProblem is the one-line warning for a failed git pull, or "" when
 // the last pull succeeded or none was recorded.
 func pullFailureProblem(repoRoot, home string) string {
-	state, err := readPullState(home)
-	if err != nil || !state.Failed {
+	state, ok := failedPull(repoRoot, home)
+	if !ok {
 		return ""
 	}
 	since := state.LastSuccess
 	if since == "" {
 		since = "never succeeded"
+	}
+	if !state.Blocked {
+		return fmt.Sprintf("last pull could not reach the remote (%s); failing since %s. Fix: check the network, then git -C %s fetch", state.Error, since, repoRoot)
 	}
 	return fmt.Sprintf("last pull failed (%s); failing since %s. Fix: git -C %s status", state.Error, since, repoRoot)
 }

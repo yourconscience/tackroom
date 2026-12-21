@@ -106,6 +106,9 @@ func statusReport(opts runOptions) error {
 	if opts.JSONOutput {
 		view := buildStatusJSON(repoRoot, repoReport, reports)
 		view.Skipped = skippedJSON(gated)
+		if state, ok := failedPull(repoRoot, home); ok {
+			view.Pull = &state
+		}
 		if err := encodeJSON(setupStreams(opts).out, view); err != nil {
 			return err
 		}

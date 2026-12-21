@@ -151,7 +151,7 @@ func probeHost(host, bin, config string) hostJSON {
 	}
 	st := got["status"]
 	if status, ok := statusFromProbe(st.Body); ok {
-		h.ConfigRoot, h.Synced, h.repoLink = status.ConfigRoot, status.Synced, status.RepoLink
+		h.ConfigRoot, h.Synced, h.repoLink, h.pull = status.ConfigRoot, status.Synced, status.RepoLink, status.Pull
 		h.OutOfSync = hostOutOfSync(status)
 	} else {
 		h.Error = lastLine(st.Body)
