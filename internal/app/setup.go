@@ -498,7 +498,10 @@ func runPull(opts runOptions) error {
 		cancel()
 
 		prev, _ := readPullState(home)
-		state := pullState{LastAttempt: now, LastSuccess: prev.LastSuccess, Blocked: blocked, Behind: behind}
+		state := pullState{LastAttempt: now, Blocked: blocked, Behind: behind, Root: repoRoot}
+		if prev.Root == "" || prev.Root == repoRoot {
+			state.LastSuccess = prev.LastSuccess
+		}
 		if err != nil {
 			state.Failed = true
 			state.Error = gitErrorLine(string(out))
