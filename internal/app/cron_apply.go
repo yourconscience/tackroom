@@ -445,6 +445,18 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	progArgs := job.Command
+	if len(progArgs) > 0 {
+		bin, err := cronBinaryPath()
+		if err != nil {
+			return "", err
+		}
+		// A package runner's copy is cleaned on its own schedule, so a job
+		// wrapped in it would stop starting: such a job runs directly.
+		if filepath.Clean(progArgs[0]) != filepath.Clean(bin) && isRunningBinary(bin) && !packageRunnerCopy(bin) {
+			progArgs = append([]string{bin, "cron", "exec", "--"}, progArgs...)
+		}
+	}
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -453,7 +465,7 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 `)
 	fmt.Fprintf(&b, "\t<key>Label</key>\n\t<string>%s</string>\n", xmlEscape(ownedLaunchdPrefix+job.ID))
 	b.WriteString("\t<key>ProgramArguments</key>\n\t<array>\n")
-	for _, arg := range job.Command {
+	for _, arg := range progArgs {
 		fmt.Fprintf(&b, "\t\t<string>%s</string>\n", xmlEscape(arg))
 	}
 	b.WriteString("\t</array>\n")
@@ -473,6 +485,65 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 	log := xmlEscape(cronLogPath(home, job.ID))
 	fmt.Fprintf(&b, "\t</array>\n\t<key>StandardOutPath</key>\n\t<string>%s</string>\n\t<key>StandardErrorPath</key>\n\t<string>%s</string>\n</dict>\n</plist>\n", log, log)
 	return b.String(), nil
+}
+
+func isCronExecWrapper(path string) bool {
+	if filepath.Base(path) == "tackroom" {
+		return true
+	}
+	bin, err := cronBinaryPath()
+	return err == nil && filepath.Clean(path) == filepath.Clean(bin)
+}
+
+// isRunningBinary reports whether bin is this tackroom, the only one sure to
+// have `cron exec`. An older tackroom earlier on PATH, or npm's node shim,
+// would leave a wrapped job unable to start, so such a job runs directly.
+func isRunningBinary(bin string) bool {
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	a, errA := filepath.EvalSymlinks(bin)
+	b, errB := filepath.EvalSymlinks(self)
+	return errA == nil && errB == nil && a == b
+}
+
+// runCronExec replaces the current process with the target command. Launchd
+// plists route non-tackroom jobs through `tackroom cron exec -- <cmd...>` so
+// macOS Login Items & Extensions groups every owned job under one `tackroom`
+// entry instead of registering (and re-alerting on) each individual binary.
+func runCronExec(args []string) error {
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
+	if len(args) == 0 {
+		return errors.New("usage: tackroom cron exec -- COMMAND [ARG...]")
+	}
+	bin, err := exec.LookPath(args[0])
+	if err != nil {
+		return fmt.Errorf("cron exec %s: %w", args[0], err)
+	}
+	// nosemgrep: go.lang.security.audit.dangerous-syscall-exec
+	if err := syscall.Exec(bin, args, os.Environ()); err != nil {
+		return fmt.Errorf("cron exec %s: %w", args[0], err)
+	}
+	return nil
+}
+
+// unwrapCronExec strips a leading `<tackroom> cron exec [--]` wrapper so cron
+// listings display the actual job command. The wrapper is a program named
+// tackroom, or the one apply wraps with, which may be renamed.
+func unwrapCronExec(args []string) []string {
+	if len(args) >= 4 && args[1] == "cron" && args[2] == "exec" && isCronExecWrapper(args[0]) {
+		rest := args[3:]
+		if len(rest) > 0 && rest[0] == "--" {
+			rest = rest[1:]
+		}
+		if len(rest) > 0 {
+			return rest
+		}
+	}
+	return args
 }
 
 func systemdQuote(arg string) string {
