@@ -726,6 +726,7 @@ var canonicalForms = []string{
 	"  tackroom hosts setup HOST [--from GIT_URL] [--overlay NAME] [--no-cron] [--install] [--dry-run] [--config PATH]   # tackroom setup --from on HOST over SSH",
 	"  tackroom cron collect [--hosts local,HOST...] [--table] [--config PATH]",
 	"  tackroom cron apply [--dry-run] [--config PATH]",
+	"  tackroom cron exec -- COMMAND [ARG...]   # what an owned launchd job runs: replaces itself with COMMAND",
 	"  tackroom cron run|pause|resume [--host HOST] [--config PATH] ID",
 	"  tackroom cron schedule [--config PATH] ID \"MIN HOUR DOM MON DOW\"",
 	"  tackroom cron add ID --schedule \"MIN HOUR DOM MON DOW\" --command CMD [--arg ARG ...] [--host NAME] [--effect TEXT] [--output PATH] [--local] [--dry-run] [--no-apply] [--config PATH]",
