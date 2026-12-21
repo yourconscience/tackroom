@@ -451,10 +451,9 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if filepath.Clean(progArgs[0]) != filepath.Clean(bin) && isRunningBinary(bin) {
-			if packageRunnerCopy(bin) {
-				return "", errTemporaryCopy
-			}
+		// A package runner's copy is cleaned on its own schedule, so a job
+		// wrapped in it would stop starting: such a job runs directly.
+		if filepath.Clean(progArgs[0]) != filepath.Clean(bin) && isRunningBinary(bin) && !packageRunnerCopy(bin) {
 			progArgs = append([]string{bin, "cron", "exec", "--"}, progArgs...)
 		}
 	}
@@ -486,6 +485,14 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 	log := xmlEscape(cronLogPath(home, job.ID))
 	fmt.Fprintf(&b, "\t</array>\n\t<key>StandardOutPath</key>\n\t<string>%s</string>\n\t<key>StandardErrorPath</key>\n\t<string>%s</string>\n</dict>\n</plist>\n", log, log)
 	return b.String(), nil
+}
+
+func isCronExecWrapper(path string) bool {
+	if filepath.Base(path) == "tackroom" {
+		return true
+	}
+	bin, err := cronBinaryPath()
+	return err == nil && filepath.Clean(path) == filepath.Clean(bin)
 }
 
 // isRunningBinary reports whether bin is this tackroom, the only one sure to
@@ -524,9 +531,10 @@ func runCronExec(args []string) error {
 }
 
 // unwrapCronExec strips a leading `<tackroom> cron exec [--]` wrapper so cron
-// listings display the actual job command.
+// listings display the actual job command. The wrapper is a program named
+// tackroom, or the one apply wraps with, which may be renamed.
 func unwrapCronExec(args []string) []string {
-	if len(args) >= 4 && strings.HasPrefix(filepath.Base(args[0]), "tackroom") && args[1] == "cron" && args[2] == "exec" {
+	if len(args) >= 4 && args[1] == "cron" && args[2] == "exec" && isCronExecWrapper(args[0]) {
 		rest := args[3:]
 		if len(rest) > 0 && rest[0] == "--" {
 			rest = rest[1:]
