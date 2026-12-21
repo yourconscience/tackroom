@@ -103,6 +103,7 @@ Then run `tackroom cron apply`. It loads the config, takes a lock at `~/.local/s
 
 - `crons.self` in each machine's `tackroom.local.yaml` names that machine. A job is in scope when its `host` is unset or equals `crons.self`. If any owned job has a `host` and `crons.self` is unset, `apply` stops before changing anything.
 - `crons.scheduler` may also be set locally; the local value wins.
+- On macOS a job whose command is not tackroom runs as `tackroom cron exec -- COMMAND [ARG...]`, which replaces itself with that command. Login Items & Extensions then lists one tackroom entry instead of one per program, and asks again only when tackroom changes. `apply` wraps a job only when the tackroom on `PATH` is the one running `apply`; otherwise, such as an older tackroom first on `PATH` or the npm wrapper, the job runs its command directly. `cron collect` and the panels show the command, not the wrapper.
 - Job ids match `^[a-z0-9][a-z0-9-]{0,62}$`, because the id becomes part of file names and unit labels.
 - `~` and `$HOME` in `command` expand at render time, so units hold absolute paths.
 
