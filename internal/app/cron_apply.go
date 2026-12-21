@@ -451,7 +451,7 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if filepath.Clean(progArgs[0]) != filepath.Clean(bin) {
+		if filepath.Clean(progArgs[0]) != filepath.Clean(bin) && isRunningBinary(bin) {
 			if packageRunnerCopy(bin) {
 				return "", errTemporaryCopy
 			}
@@ -488,6 +488,19 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 	return b.String(), nil
 }
 
+// isRunningBinary reports whether bin is this tackroom, the only one sure to
+// have `cron exec`. An older tackroom earlier on PATH, or npm's node shim,
+// would leave a wrapped job unable to start, so such a job runs directly.
+func isRunningBinary(bin string) bool {
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	a, errA := filepath.EvalSymlinks(bin)
+	b, errB := filepath.EvalSymlinks(self)
+	return errA == nil && errB == nil && a == b
+}
+
 // runCronExec replaces the current process with the target command. Launchd
 // plists route non-tackroom jobs through `tackroom cron exec -- <cmd...>` so
 // macOS Login Items & Extensions groups every owned job under one `tackroom`
@@ -513,7 +526,7 @@ func runCronExec(args []string) error {
 // unwrapCronExec strips a leading `<tackroom> cron exec [--]` wrapper so cron
 // listings display the actual job command.
 func unwrapCronExec(args []string) []string {
-	if len(args) >= 4 && filepath.Base(args[0]) == "tackroom" && args[1] == "cron" && args[2] == "exec" {
+	if len(args) >= 4 && strings.HasPrefix(filepath.Base(args[0]), "tackroom") && args[1] == "cron" && args[2] == "exec" {
 		rest := args[3:]
 		if len(rest) > 0 && rest[0] == "--" {
 			rest = rest[1:]
