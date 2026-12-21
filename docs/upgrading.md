@@ -2,6 +2,15 @@
 
 What changed in each release since 2.0, newest first, with what to do on every machine that shares your config root, and how to move from dotagents. How to install a new release is in [Upgrade](setup.md#upgrade).
 
+## To 3.6
+
+On each Mac, run `tackroom cron apply` once, so the launchd jobs tackroom owns move behind one tackroom entry in Login Items. Nothing else to migrate.
+
+- New: an agent entry can aim at another config folder with `config_dir`, so two accounts of one harness on one machine, such as `CLAUDE_CONFIG_DIR=~/.claude-work`, both get skills, roles, hooks, settings, plugins, root instructions and MCP servers. It works where the harness reads a variable for its folder: Claude Code, Codex, Pi, Copilot, Grok, dsh and Kimi. See [harnesses.md](harnesses.md#two-accounts-of-one-harness).
+- New: on macOS an owned job whose command is not tackroom runs as `tackroom cron exec -- COMMAND`, so Login Items & Extensions lists one tackroom entry instead of one per program, and asks again only when tackroom changes. `cron apply` wraps a job only when the tackroom on `PATH` is the one running it, and never with an npx, pnpm dlx or bunx copy. Listings show the command, not the wrapper. See [crons.md](crons.md).
+- New: a `tackroom pull` that reaches the remote but cannot fast-forward the config root, because local changes are in the way or the history diverged, makes that machine fail in `tackroom hosts`, the dash, every panel and the bb tab's alerts: "Pull blocked, last pulled 2026-12-19 13:15, 6 commits waiting: ...". Before, the pull job stayed green, because it exits 0 when the sync after it ran. A remote it could not reach only needs attention. `status --json` carries the record as `pull`. In the bb tab such a machine has Show changes and Ask agent to unblock.
+- Changed: the Tern block has Now, Crons and Machines tabs, as the bb tab and the Herdr panel do, with Sync, the cron actions and Fix. The old `tern/` links lead to `integrations/tern/`.
+
 ## To 3.5
 
 If you set up a tackroom panel by hand, take its new path: everything for other programs moved to `integrations/`, as the last item says. Nothing else to migrate.
