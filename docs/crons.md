@@ -159,7 +159,7 @@ How the YAML is written:
 
 They are installed through the same planner as `apply`, on the selected scheduler and off every other, so a self-update cannot end up installed twice. `apply` never prunes these ids and the manifest cannot declare them. The first `tackroom cron` also removes an older crontab line that ran `tackroom pull`, `sync deps` or `deps update` for the same job.
 
-While the pull job is missing, paused, broken or its last run failed, `status` prints a warning and `doctor` has a `periodic sync` check. `periodic_sync: false` (set by `setup --no-cron`) silences it.
+While the pull job is missing, paused, broken or its last run failed, `status` prints a warning and `doctor` has a `periodic sync` check. The job exits 0 when only its pull fails, because the sync still ran; `tackroom hosts`, the dash and the panels show that machine as failing when the config root refused the update, and as needing attention when the remote could not be reached. `periodic_sync: false` (set by `setup --no-cron`) silences it.
 
 ## See jobs in Claude Code and Pi
 

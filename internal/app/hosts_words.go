@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The words both views draw for a machine: its health, a one-line summary,
@@ -20,9 +21,10 @@ var hostVersionPattern = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)`)
 // runs; localUncommitted says this machine has not committed its tackroom.yaml.
 //
 // fail: unreachable, no tackroom, status errored (not set up, unreadable
-// config), or a tackroom a major version behind this machine's. warn: config
-// not committed, out of sync, behind or diverged, uncommitted changes, or an
-// older tackroom than this machine's. ok otherwise.
+// config), a pull the config root refuses (local changes or diverged), or a
+// tackroom a major version behind this machine's. warn: a pull that could not
+// reach the remote, config not committed, out of sync, behind or diverged,
+// uncommitted changes, or an older tackroom than this machine's. ok otherwise.
 func annotateHost(h *hostJSON, version, config, self string, localUncommitted bool) {
 	h.RelationText = hostRelationText(*h)
 	older, majorOlder := "", false
@@ -102,6 +104,23 @@ func annotateHost(h *hostJSON, version, config, self string, localUncommitted bo
 		return
 	}
 
+	pullBlocked := false
+	if p := h.pull; p != nil && p.Failed {
+		since := "never"
+		if t, err := time.Parse(time.RFC3339, p.LastSuccess); err == nil {
+			since = t.Local().Format("2006-01-02 15:04")
+		}
+		if p.Blocked {
+			pullBlocked = true
+			waiting := ""
+			if p.Behind > 0 {
+				waiting = ", " + plural(p.Behind, "commit") + " waiting"
+			}
+			parts = append(parts, fmt.Sprintf("Pull blocked, last pulled %s%s: %s", since, waiting, p.Error))
+		} else {
+			parts = append(parts, fmt.Sprintf("Pull failing, last pulled %s: %s", since, p.Error))
+		}
+	}
 	if h.ConfigUncommitted {
 		parts = append(parts, "tackroom.yaml is not committed, so other machines cannot get it")
 		if h.Host == "local" {
@@ -147,6 +166,13 @@ func annotateHost(h *hostJSON, version, config, self string, localUncommitted bo
 		h.Health = "fail"
 		setFix("")
 		h.Summary = strings.Join(parts, ". ")
+		return
+	}
+	if pullBlocked {
+		// A pull or sync would be refused again, and what to keep of the local
+		// changes is the user's call: printed, never run.
+		setFix("git -C " + commandPath(h.ConfigRoot) + " status")
+		h.Health, h.Summary = "fail", strings.Join(parts, ". ")
 		return
 	}
 	if len(parts) > 0 {

@@ -168,6 +168,12 @@ type pullState struct {
 	// LastSuccess is the RFC3339 UTC time of the last successful pull; empty
 	// when the pull has never succeeded.
 	LastSuccess string `json:"last_success,omitempty"`
+	// Blocked is true when the remote answered but the config root could not
+	// fast-forward to it: local changes in the way, or diverged history. That
+	// needs a person; a remote that could not be reached does not.
+	Blocked bool `json:"blocked,omitempty"`
+	// Behind counts the upstream commits a blocked pull could not take.
+	Behind int `json:"behind,omitempty"`
 }
 
 func pullStatePath(home string) string {

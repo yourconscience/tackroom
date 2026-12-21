@@ -47,6 +47,8 @@ type statusJSON struct {
 	// Skipped lists what sync skips: items in cooldown and blocked items.
 	Skipped []gatedItemJSON `json:"skipped"`
 	Hint    string          `json:"hint,omitempty"`
+	// Pull is the last git step of `tackroom pull` when it failed.
+	Pull *pullState `json:"pull,omitempty"`
 }
 
 func nonNil(items []string) []string {
@@ -154,6 +156,7 @@ type hostJSON struct {
 	Fix         string `json:"fix,omitempty"`
 	FixRunnable bool   `json:"fix_runnable"`
 
+	pull      *pullState // the last failed git step of its tackroom pull
 	bin       string     // the tackroom the probe ran
 	onPath    bool       // found on the host's non-login PATH
 	repoLink  string     // status repo_link

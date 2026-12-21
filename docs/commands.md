@@ -130,7 +130,7 @@ All seven are in [crons.md](crons.md). The hosts in `crons.hosts` are also the m
 
 `tackroom status [--verbose] [--exit-code] [--json] [--agents a,b]`: `-v` is short for `--verbose`, and `--exit-code` is described under [Exit codes](#exit-codes).
 
-`tackroom pull`: a failed pull only warns.
+`tackroom pull`: a failed pull only warns, and the sync still runs. It fetches and fast-forwards as two steps and records which one failed, so `status --json` (under `pull`) and `tackroom hosts` tell a remote that could not be reached from a pull the config root refused.
 
 `tackroom restore [<backup> | latest] [--dry-run]`: what it replaces is saved as a new backup, so `restore latest` undoes a restore. See [troubleshooting.md](troubleshooting.md#conflicts).
 
@@ -151,8 +151,8 @@ All seven are in [crons.md](crons.md). The hosts in `crons.hosts` are also the m
 
 | State | When |
 |---|---|
-| `fail` | The machine cannot be reached, has no tackroom, its `status` fails (for example, no `tackroom.yaml`) or it runs a tackroom a major version behind this machine's. |
-| `warn` | Its `tackroom.yaml` is not committed (so no other machine can pull it), it is out of sync, behind or diverged, has uncommitted changes or runs an older tackroom than this machine. |
+| `fail` | The machine cannot be reached, has no tackroom, its `status` fails (for example, no `tackroom.yaml`), its last `tackroom pull` reached the remote but the config root refused the update (local changes in the way, or diverged history), or it runs a tackroom a major version behind this machine's. |
+| `warn` | Its last `tackroom pull` could not reach the remote, its `tackroom.yaml` is not committed (so no other machine can pull it), it is out of sync, behind or diverged, has uncommitted changes or runs an older tackroom than this machine. |
 | `ok` | Otherwise. |
 
 `tackroom hosts fix [HOST...] [--dry-run]` runs the fix `tackroom hosts` names for each host you name, or for every host that has one.

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -472,18 +473,32 @@ func runPull(opts runOptions) error {
 	// repository, no remote, or no upstream. A pull that cannot fast-forward
 	// (offline, diverged, dirty tree) must still not stop the sync: the local
 	// copy has to reach the harnesses, and the exit code reflects the sync
-	// only. Either way the outcome is recorded so status and doctor can
-	// surface a machine that has stopped receiving updates.
+	// only. Either way the outcome is recorded so status, doctor and hosts can
+	// surface a machine that has stopped receiving updates. Fetch and
+	// fast-forward run apart, as `git pull --ff-only` does, so the record says
+	// whether the remote could not be reached or this copy refused the update.
 	if shouldPull(repoRoot) {
 		now := time.Now().UTC().Format(time.RFC3339)
 		ctx, cancel := context.WithTimeout(context.Background(), gitRemoteTimeout)
-		cmd := exec.CommandContext(ctx, "git", "-C", repoRoot, "pull", "--ff-only")
-		cmd.WaitDelay = 5 * time.Second
-		out, err := cmd.CombinedOutput()
+		git := func(args ...string) ([]byte, error) {
+			cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repoRoot}, args...)...)
+			cmd.WaitDelay = 5 * time.Second
+			return cmd.CombinedOutput()
+		}
+		out, err := git("fetch", "--quiet")
+		blocked, behind := false, 0
+		if err == nil {
+			if out, err = git("merge", "--ff-only", "@{u}"); err != nil {
+				blocked = true
+				if count, cerr := git("rev-list", "--count", "HEAD..@{u}"); cerr == nil {
+					behind, _ = strconv.Atoi(strings.TrimSpace(string(count)))
+				}
+			}
+		}
 		cancel()
 
 		prev, _ := readPullState(home)
-		state := pullState{LastAttempt: now, LastSuccess: prev.LastSuccess}
+		state := pullState{LastAttempt: now, LastSuccess: prev.LastSuccess, Blocked: blocked, Behind: behind}
 		if err != nil {
 			state.Failed = true
 			state.Error = gitErrorLine(string(out))
