@@ -106,6 +106,8 @@ func annotateHost(h *hostJSON, version, config, self string, localUncommitted bo
 
 	pullBlocked := false
 	if p := h.pull; p != nil && p.Failed {
+		// git's "error: ... would be overwritten by merge:" reads as a clause here.
+		reason := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(p.Error, "error: "), "fatal: "), ":")
 		since := "never"
 		if t, err := time.Parse(time.RFC3339, p.LastSuccess); err == nil {
 			since = t.Local().Format("2006-01-02 15:04")
@@ -116,9 +118,9 @@ func annotateHost(h *hostJSON, version, config, self string, localUncommitted bo
 			if p.Behind > 0 {
 				waiting = ", " + plural(p.Behind, "commit") + " waiting"
 			}
-			parts = append(parts, fmt.Sprintf("Pull blocked, last pulled %s%s: %s", since, waiting, p.Error))
+			parts = append(parts, fmt.Sprintf("Pull blocked, last pulled %s%s: %s", since, waiting, reason))
 		} else {
-			parts = append(parts, fmt.Sprintf("Pull failing, last pulled %s: %s", since, p.Error))
+			parts = append(parts, fmt.Sprintf("Pull failing, last pulled %s: %s", since, reason))
 		}
 	}
 	if h.ConfigUncommitted {
