@@ -109,7 +109,7 @@ Then run `tackroom cron apply`. It loads the config, takes a lock at `~/.local/s
 - On macOS a job whose command is not tackroom runs as `tackroom cron exec -- COMMAND [ARG...]`, which replaces itself with that command. Login Items & Extensions then lists one tackroom entry instead of one per program, and asks again only when tackroom changes. `apply` wraps a job only when the tackroom on `PATH` is the one running `apply`; otherwise, such as an older tackroom first on `PATH` or the npm wrapper, the job runs its command directly. `cron collect` and the panels show the command, not the wrapper.
 - Job ids match `^[a-z0-9][a-z0-9-]{0,62}$`, because the id becomes part of file names and unit labels.
 - `~` and `$HOME` in `command` expand at render time, so units hold absolute paths. So do a leading `~`, `$HOME` and `${HOME}` in an `env` value.
-- `env` sets variables for the job's command: names match `^[A-Za-z_][A-Za-z0-9_]*$`, and a value cannot hold a control character such as a line break or a tab. They are written into the unit as plain text, so keep secrets out of them. A job without `env` starts with the scheduler's own small environment. `cron add` and `cron edit` have no flag for `env`; write it in the YAML, and `cron edit` keeps it.
+- `env` sets variables for the job's command: names match `^[A-Za-z_][A-Za-z0-9_]*$`, and a value cannot hold a line break or another control character, except a tab. They are written into the unit as plain text, so keep secrets out of them. A job without `env` starts with the scheduler's own small environment. `cron add` and `cron edit` have no flag for `env`; write it in the YAML, and `cron edit` keeps it.
 
 | `scheduler` | Unit | While the machine is asleep or off |
 | --- | --- | --- |

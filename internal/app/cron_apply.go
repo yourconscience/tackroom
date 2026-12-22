@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode"
 )
 
 // `tackroom cron apply` installs the jobs declared with a schedule and a
@@ -189,8 +188,8 @@ func ownedCronJobs(manifest cronsManifest, home string) ([]ownedCronJob, error) 
 
 // resolveCronEnv checks a job's variables and expands the home directory in
 // their values: a leading ~ or ~/, ${HOME}, and $HOME where it is the whole
-// name. A control character cannot be written to a plist, a crontab line or
-// a systemd unit. Nothing else in a value changes.
+// name. A control character other than a tab cannot be written to a plist, a
+// crontab line or a systemd unit. Nothing else in a value changes.
 func resolveCronEnv(env map[string]string, home string) (map[string]string, error) {
 	if len(env) == 0 {
 		return nil, nil
@@ -200,8 +199,8 @@ func resolveCronEnv(env map[string]string, home string) (map[string]string, erro
 		if !cronEnvNamePattern.MatchString(name) {
 			return nil, fmt.Errorf("env name %q must match %s", name, cronEnvNamePattern)
 		}
-		if strings.ContainsFunc(value, unicode.IsControl) {
-			return nil, fmt.Errorf("env %s holds a control character", name)
+		if strings.ContainsFunc(value, func(r rune) bool { return r < 0x20 && r != '\t' }) {
+			return nil, fmt.Errorf("env %s holds a control character other than a tab", name)
 		}
 		if value == "~" || strings.HasPrefix(value, "~/") {
 			value = home + value[1:]
