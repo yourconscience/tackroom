@@ -112,6 +112,8 @@ type cronManifestJob struct {
 	// Schedule and Command make the job owned: `cron apply` installs it.
 	Schedule string   `yaml:"schedule"`
 	Command  []string `yaml:"command"`
+	// Env is the environment an owned job's command starts with.
+	Env map[string]string `yaml:"env"`
 }
 
 var cronSources = []string{"launchd", "crontab", "systemd", "codex", "claude-desktop", "herdr-automations", "claude-cloud"}
@@ -926,8 +928,13 @@ func (p *probeData) crontab() ([]cronJob, cronAccess) {
 	return jobs, cronAccess{}
 }
 
+// cronEnvPrefixPattern matches the NAME=value assignments a command starts
+// with.
+var cronEnvPrefixPattern = regexp.MustCompile(`^(\s*[A-Za-z_][A-Za-z0-9_]*=('[^']*'|"[^"]*"|\S)*\s+)+`)
+
 // cronCommandName names a crontab job after the program the line ends up
-// running: the last command, without redirects, with the program's base name.
+// running: the last command, without assignments and redirects, with the
+// program's base name.
 func cronCommandName(command string) string {
 	segment := command
 	for _, sep := range []string{";", "&&", "||"} {
@@ -935,6 +942,7 @@ func cronCommandName(command string) string {
 			segment = segment[i+len(sep):]
 		}
 	}
+	segment = cronEnvPrefixPattern.ReplaceAllString(segment, "")
 	var words []string
 	for _, word := range strings.Fields(segment) {
 		if strings.ContainsAny(word, "<>") {
