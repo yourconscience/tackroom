@@ -112,6 +112,8 @@ type cronManifestJob struct {
 	// Schedule and Command make the job owned: `cron apply` installs it.
 	Schedule string   `yaml:"schedule"`
 	Command  []string `yaml:"command"`
+	// Env is the environment an owned job's command starts with.
+	Env map[string]string `yaml:"env"`
 }
 
 var cronSources = []string{"launchd", "crontab", "systemd", "codex", "claude-desktop", "herdr-automations", "claude-cloud"}

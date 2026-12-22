@@ -34,6 +34,7 @@ const (
 
 var (
 	ownedCronIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	cronEnvNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	// builtinCronIDs are the jobs plain `tackroom cron` owns; apply never
 	// prunes them and the manifest cannot declare them.
 	builtinCronIDs = map[string]bool{"tackroom-pull": true, "tackroom-deps": true}
@@ -50,6 +51,29 @@ type ownedCronJob struct {
 	// Path is the PATH the unit runs with. Schedulers start jobs with a
 	// minimal one that cannot find harness executables; empty keeps theirs.
 	Path string
+	// Env holds the job's declared variables; one named PATH wins over Path.
+	Env map[string]string
+}
+
+// environment returns the unit's variables as sorted NAME, value pairs.
+func (job ownedCronJob) environment() [][2]string {
+	vars := map[string]string{}
+	if job.Path != "" {
+		vars["PATH"] = job.Path
+	}
+	for name, value := range job.Env {
+		vars[name] = value
+	}
+	names := make([]string, 0, len(vars))
+	for name := range vars {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([][2]string, len(names))
+	for i, name := range names {
+		out[i] = [2]string{name, vars[name]}
+	}
+	return out
 }
 
 type ownedCronUnit struct {
@@ -151,7 +175,39 @@ func ownedCronJobs(manifest cronsManifest, home string) ([]ownedCronJob, error) 
 		if err != nil {
 			return nil, fmt.Errorf("crons.jobs.%s: %w", id, err)
 		}
-		out = append(out, ownedCronJob{ID: id, Schedule: entry.Schedule, Command: command})
+		env, err := resolveCronEnv(entry.Env, home)
+		if err != nil {
+			return nil, fmt.Errorf("crons.jobs.%s: %w", id, err)
+		}
+		out = append(out, ownedCronJob{ID: id, Schedule: entry.Schedule, Command: command, Env: env})
+	}
+	return out, nil
+}
+
+// expandCronHome expands ~ and $HOME, since schedulers start jobs without a
+// shell.
+func expandCronHome(value, home string) string {
+	value = expandPath(value, home)
+	value = strings.ReplaceAll(value, "${HOME}", home)
+	return strings.ReplaceAll(value, "$HOME", home)
+}
+
+// resolveCronEnv checks the names of a job's variables and expands ~ and
+// $HOME in their values. A line break cannot be written to a crontab line or
+// a systemd unit.
+func resolveCronEnv(env map[string]string, home string) (map[string]string, error) {
+	if len(env) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]string, len(env))
+	for name, value := range env {
+		if !cronEnvNamePattern.MatchString(name) {
+			return nil, fmt.Errorf("env name %q must match %s", name, cronEnvNamePattern)
+		}
+		if strings.ContainsAny(value, "\n\r") {
+			return nil, fmt.Errorf("env %s holds a line break", name)
+		}
+		out[name] = expandCronHome(value, home)
 	}
 	return out, nil
 }
@@ -161,9 +217,7 @@ func ownedCronJobs(manifest cronsManifest, home string) ([]ownedCronJob, error) 
 func resolveCronCommand(command []string, home string) ([]string, error) {
 	out := make([]string, len(command))
 	for i, arg := range command {
-		arg = expandPath(arg, home)
-		arg = strings.ReplaceAll(arg, "${HOME}", home)
-		out[i] = strings.ReplaceAll(arg, "$HOME", home)
+		out[i] = expandCronHome(arg, home)
 	}
 	if !filepath.IsAbs(out[0]) {
 		path, err := exec.LookPath(out[0])
@@ -342,8 +396,8 @@ func renderOwnedCron(job ownedCronJob, backend, home string) (string, error) {
 			quoted[i] = quote(arg)
 		}
 		env := ""
-		if job.Path != "" {
-			env = "PATH=" + quote(job.Path) + " "
+		for _, v := range job.environment() {
+			env += v[0] + "=" + quote(v[1]) + " "
 		}
 		return fmt.Sprintf("%s %s%s >> %s 2>&1 %s%s", job.Schedule, env, strings.Join(quoted, " "), quote(cronLogPath(home, job.ID)), ownedCrontabMarker, job.ID), nil
 	}
@@ -469,8 +523,12 @@ func renderLaunchdPlist(job ownedCronJob, home string) (string, error) {
 		fmt.Fprintf(&b, "\t\t<string>%s</string>\n", xmlEscape(arg))
 	}
 	b.WriteString("\t</array>\n")
-	if job.Path != "" {
-		fmt.Fprintf(&b, "\t<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>PATH</key>\n\t\t<string>%s</string>\n\t</dict>\n", xmlEscape(job.Path))
+	if vars := job.environment(); len(vars) > 0 {
+		b.WriteString("\t<key>EnvironmentVariables</key>\n\t<dict>\n")
+		for _, v := range vars {
+			fmt.Fprintf(&b, "\t\t<key>%s</key>\n\t\t<string>%s</string>\n", v[0], xmlEscape(v[1]))
+		}
+		b.WriteString("\t</dict>\n")
 	}
 	b.WriteString("\t<key>StartCalendarInterval</key>\n\t<array>\n")
 	for _, dict := range dicts {
@@ -561,9 +619,9 @@ func renderSystemdService(job ownedCronJob) string {
 		quoted[i] = systemdQuote(arg)
 	}
 	env := ""
-	if job.Path != "" {
+	for _, v := range job.environment() {
 		// Environment= takes quoted assignments; only % is a specifier there.
-		env = `Environment="PATH=` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%").Replace(job.Path) + `"` + "\n"
+		env += `Environment="` + v[0] + `=` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%").Replace(v[1]) + `"` + "\n"
 	}
 	return fmt.Sprintf("[Unit]\nDescription=tackroom cron %s\n\n[Service]\nType=oneshot\n%sExecStart=%s\n", job.ID, env, strings.Join(quoted, " "))
 }
