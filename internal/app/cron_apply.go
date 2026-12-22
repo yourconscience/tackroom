@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unicode"
 )
 
 // `tackroom cron apply` installs the jobs declared with a schedule and a
@@ -35,6 +36,8 @@ const (
 var (
 	ownedCronIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	cronEnvNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	// cronEnvHomePattern finds each $NAME that starts with HOME.
+	cronEnvHomePattern = regexp.MustCompile(`\$HOME[A-Za-z0-9_]*`)
 	// builtinCronIDs are the jobs plain `tackroom cron` owns; apply never
 	// prunes them and the manifest cannot declare them.
 	builtinCronIDs = map[string]bool{"tackroom-pull": true, "tackroom-deps": true}
@@ -184,17 +187,10 @@ func ownedCronJobs(manifest cronsManifest, home string) ([]ownedCronJob, error) 
 	return out, nil
 }
 
-// expandCronHome expands ~ and $HOME, since schedulers start jobs without a
-// shell.
-func expandCronHome(value, home string) string {
-	value = expandPath(value, home)
-	value = strings.ReplaceAll(value, "${HOME}", home)
-	return strings.ReplaceAll(value, "$HOME", home)
-}
-
-// resolveCronEnv checks the names of a job's variables and expands ~ and
-// $HOME in their values. A line break cannot be written to a crontab line or
-// a systemd unit.
+// resolveCronEnv checks a job's variables and expands the home directory in
+// their values: a leading ~ or ~/, ${HOME}, and $HOME where it is the whole
+// name. A control character cannot be written to a plist, a crontab line or
+// a systemd unit. Nothing else in a value changes.
 func resolveCronEnv(env map[string]string, home string) (map[string]string, error) {
 	if len(env) == 0 {
 		return nil, nil
@@ -204,10 +200,19 @@ func resolveCronEnv(env map[string]string, home string) (map[string]string, erro
 		if !cronEnvNamePattern.MatchString(name) {
 			return nil, fmt.Errorf("env name %q must match %s", name, cronEnvNamePattern)
 		}
-		if strings.ContainsAny(value, "\n\r") {
-			return nil, fmt.Errorf("env %s holds a line break", name)
+		if strings.ContainsFunc(value, unicode.IsControl) {
+			return nil, fmt.Errorf("env %s holds a control character", name)
 		}
-		out[name] = expandCronHome(value, home)
+		if value == "~" || strings.HasPrefix(value, "~/") {
+			value = home + value[1:]
+		}
+		value = strings.ReplaceAll(value, "${HOME}", home)
+		out[name] = cronEnvHomePattern.ReplaceAllStringFunc(value, func(ref string) string {
+			if ref == "$HOME" {
+				return home
+			}
+			return ref
+		})
 	}
 	return out, nil
 }
@@ -217,7 +222,9 @@ func resolveCronEnv(env map[string]string, home string) (map[string]string, erro
 func resolveCronCommand(command []string, home string) ([]string, error) {
 	out := make([]string, len(command))
 	for i, arg := range command {
-		out[i] = expandCronHome(arg, home)
+		arg = expandPath(arg, home)
+		arg = strings.ReplaceAll(arg, "${HOME}", home)
+		out[i] = strings.ReplaceAll(arg, "$HOME", home)
 	}
 	if !filepath.IsAbs(out[0]) {
 		path, err := exec.LookPath(out[0])
