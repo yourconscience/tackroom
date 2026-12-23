@@ -26,9 +26,10 @@ type harnessPaths struct {
 	MCP      string
 	MovedMCP string // MCP when Dir is moved, for a file that is outside Dir by default
 	Hooks    string // a folder for Pi and OMP, which take one file per hook
-	Settings string
-	RootDoc  string
-	Plugins  string
+	Settings     string
+	PluginConfig string // plugin enablement file when distinct from Settings
+	RootDoc      string
+	Plugins      string
 }
 
 // defaultHarnessPaths is the one place harness paths are written down. ""
@@ -104,7 +105,7 @@ var defaultHarnessPaths = map[string]harnessPaths{
 	agentAgy: {
 		Dir: "~/.gemini", Detect: "agy",
 		Skills: "config/skills", Roles: "config/agents", MCP: "config/mcp_config.json", Hooks: "config/hooks.json",
-		Settings: "antigravity-cli/settings.json", RootDoc: "GEMINI.md", Plugins: "config/plugins",
+		Settings: "antigravity-cli/settings.json", PluginConfig: "config/config.json", RootDoc: "GEMINI.md", Plugins: "config/plugins",
 	},
 	// https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/data-locations.md
 	agentKimi: {
@@ -168,7 +169,7 @@ func (a agentConfig) paths(home string) harnessPaths {
 		p.MCP = p.MovedMCP
 	}
 	p.Dir = dir
-	for _, path := range []*string{&p.Skills, &p.Roles, &p.MCP, &p.Hooks, &p.Settings, &p.RootDoc, &p.Plugins} {
+	for _, path := range []*string{&p.Skills, &p.Roles, &p.MCP, &p.Hooks, &p.Settings, &p.PluginConfig, &p.RootDoc, &p.Plugins} {
 		switch {
 		case *path == "":
 		case strings.HasPrefix(*path, "~/"):

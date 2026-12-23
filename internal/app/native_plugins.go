@@ -390,10 +390,6 @@ func writeAgyPluginRecord(home string, record map[string]string) error {
 	return atomicConfigWrite(path, append(data, '\n'), 0o600)
 }
 
-func agyPluginConfigPath(home string) string {
-	return filepath.Join(agentConfig{Name: agentAgy}.paths(home).Dir, "config", "config.json")
-}
-
 // planAgyPlugins reads Antigravity's own files and tackroom's record; it
 // never runs agy.
 func planAgyPlugins(cfg config, home string) (nativePluginPlan, error) {
@@ -411,7 +407,7 @@ func planAgyPlugins(cfg config, home string) (nativePluginPlan, error) {
 			Enabled *bool `json:"enabled"`
 		} `json:"plugins"`
 	}
-	settingsPath := agyPluginConfigPath(home)
+	settingsPath := agentConfig{Name: agentAgy}.paths(home).PluginConfig
 	if err := readJSONFile(settingsPath, &settings); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return plan, fmt.Errorf("parse %s: %w", settingsPath, err)
 	}
@@ -560,8 +556,8 @@ func nativePluginRunner(agent agentConfig, home string) (func(args ...string) er
 		claudeDir = paths.Dir
 	}
 	backupTarget := paths.Settings
-	if agent.harnessName() == agentAgy {
-		backupTarget = agyPluginConfigPath(home)
+	if paths.PluginConfig != "" {
+		backupTarget = paths.PluginConfig
 	}
 	backedUp := false
 	return func(args ...string) error {
