@@ -104,7 +104,7 @@ var defaultHarnessPaths = map[string]harnessPaths{
 	agentAgy: {
 		Dir: "~/.gemini", Detect: "agy",
 		Skills: "config/skills", Roles: "config/agents", MCP: "config/mcp_config.json", Hooks: "config/hooks.json",
-		Settings: "config/config.json", RootDoc: "GEMINI.md", Plugins: "config/plugins",
+		Settings: "antigravity-cli/settings.json", RootDoc: "GEMINI.md", Plugins: "config/plugins",
 	},
 	// https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/data-locations.md
 	agentKimi: {

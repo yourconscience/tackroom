@@ -16,7 +16,7 @@ import (
 // events. The matcher-group form applies to the tool events only.
 func agyHookEvent(event string) (name string, toolEvent bool, ok bool) {
 	switch event {
-	case "SessionStart", "Stop":
+	case "SessionStart", "Stop", "PreInvocation", "PostInvocation":
 		return event, false, true
 	case "PreToolUse", "PostToolUse":
 		return event, true, true
@@ -285,4 +285,62 @@ func checkAgyDuplicateSkills(_ string, home string, cfg config) checkResult {
 		return checkResult{name, checkStatusWarn, fmt.Sprintf("duplicate skills loaded by agy: %s", strings.Join(dups, ", "))}
 	}
 	return checkResult{name, checkStatusPass, "no duplicate skill listings"}
+}
+
+// checkAgyLegacyAgents warns when ~/.gemini/agents contains role files while
+// agy is active. Antigravity loads ~/.gemini/agents alongside
+// ~/.gemini/config/agents, and legacy Gemini CLI role files use tool names
+// (such as run_shell_command, replace, grep_search) that Antigravity does not
+// recognize.
+func checkAgyLegacyAgents(_ string, home string, cfg config) checkResult {
+	const name = "agy legacy agents"
+	if !isAgentDetected(cfg, agentAgy) {
+		return checkResult{name, checkStatusPass, agentAgy + " not detected, skipped"}
+	}
+	legacyDir := agentConfig{Name: agentGemini}.paths(home).Roles
+	entries, err := os.ReadDir(legacyDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return checkResult{name, checkStatusPass, "no legacy agents in ~/.gemini/agents"}
+		}
+		return checkResult{name, checkStatusWarn, fmt.Sprintf("read %s: %v", legacyDir, err)}
+	}
+	var found []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
+			continue
+		}
+		found = append(found, strings.TrimSuffix(entry.Name(), ".md"))
+	}
+	if len(found) > 0 {
+		sort.Strings(found)
+		return checkResult{name, checkStatusWarn, fmt.Sprintf("%d legacy role file(s) in ~/.gemini/agents (%s); move roles to ~/.gemini/config/agents via tackroom agent_root and remove stale Gemini CLI copies", len(found), strings.Join(found, ", "))}
+	}
+	return checkResult{name, checkStatusPass, "no legacy agents in ~/.gemini/agents"}
+}
+
+// checkAgyRuleSize checks ~/.gemini/GEMINI.md against Antigravity's documented
+// 24 KB per-rule limit (https://antigravity.google/docs/migration/claude-code/).
+func checkAgyRuleSize(_ string, home string, cfg config) checkResult {
+	const (
+		name  = "agy rule size"
+		limit = 24 * 1024
+	)
+	if !isAgentDetected(cfg, agentAgy) {
+		return checkResult{name, checkStatusPass, agentAgy + " not detected, skipped"}
+	}
+	path := agentConfig{Name: agentAgy}.paths(home).RootDoc
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return checkResult{name, checkStatusPass, "no ~/.gemini/GEMINI.md"}
+		}
+		return checkResult{name, checkStatusFail, err.Error()}
+	}
+	sizeKB := float64(info.Size()) / 1024.0
+	limitKB := float64(limit) / 1024.0
+	if info.Size() > limit {
+		return checkResult{name, checkStatusWarn, fmt.Sprintf("~/.gemini/GEMINI.md is %.1fKB / %.1fKB Antigravity limit; split into skills or focused rules", sizeKB, limitKB)}
+	}
+	return checkResult{name, checkStatusPass, fmt.Sprintf("~/.gemini/GEMINI.md %.1fKB / %.1fKB limit", sizeKB, limitKB)}
 }

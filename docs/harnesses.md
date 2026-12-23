@@ -24,7 +24,7 @@ tackroom sync --agents codex,gemini   # limit a run to some harnesses, by key
 | GitHub Copilot CLI | ✓ | ✓ | ~ | ✓ | - | ✓ | - |
 | Grok Build | ✓ | ✓ | ✓ | ✓ | - | ✓ | - |
 | DeepSeek Harness | ✓ | - | ~ | - | - | ✓ | - |
-| Antigravity | ✓ | ✓ | ~ | ✓ | ~ | ✓ | - |
+| Antigravity | ✓ | ✓ | ~ | ✓ | ~ | ✓ | ✓ |
 | Kimi Code | ✓ | ✓ | ~ | ✓ | - | - | - |
 | Amp | ✓ | - | ~ | - | - | ✓ | - |
 
@@ -42,7 +42,7 @@ What the Plugins and Settings columns mean:
 
 - **Plugins** is `✓` where tackroom registers a harness's own plugin format, which is Claude Code ([plugins.md](plugins.md)). Claude Code also installs plugins from GitHub, external sources with `plugin: true`, by running [`claude plugin`](https://code.claude.com/docs/en/plugins-reference), tested with Claude Code 2.1.347 ([plugins.md](plugins.md#install-a-plugin-from-github)). Codex is `~`: tackroom installs agent-plugins-spec sources with `mcp: true` as native plugins by running `codex plugin`, tested with codex-cli 0.159.2. Antigravity is `~`: tackroom installs sources with `plugin: true` by running `agy plugin`, tested with agy 1.5.30.
 - **Plugins elsewhere.** In every other harness, skills and, with `mcp: true`, MCP servers from an agent-plugins-spec source arrive through the Skills and MCP columns, and so do the skills of a source with `plugin: true`.
-- **Settings** means a `settings:` block under the agent entry is written into the harness's own settings file ([setup.md](setup.md#per-harness-settings)). Supported: Claude Code, Codex, Pi and OMP; the files are in the table below. Other harnesses report `settings unsupported` and ignore the block.
+- **Settings** means a `settings:` block under the agent entry is written into the harness's own settings file ([setup.md](setup.md#per-harness-settings)). Supported: Claude Code, Codex, Pi, OMP and Antigravity; the files are in the table below. Other harnesses report `settings unsupported` and ignore the block.
 
 ## Config keys and detection
 
@@ -91,7 +91,7 @@ Roles follow each harness's `agent_root`; the paths are in [roles.md](roles.md#w
 | GitHub Copilot CLI | `~/.copilot/mcp-config.json` | `~/.copilot/hooks/tackroom.json` | `~/.copilot/copilot-instructions.md` | none |
 | Grok Build | `~/.grok/config.toml` | `~/.grok/hooks/tackroom.json` | `~/.grok/AGENTS.md` | none |
 | DeepSeek Harness | `~/.dsh/cordis.patch.yml` | none | `~/.dsh/AGENTS.md` | none |
-| Antigravity | `~/.gemini/config/mcp_config.json` | `~/.gemini/config/hooks.json` | `~/.gemini/GEMINI.md` | none |
+| Antigravity | `~/.gemini/config/mcp_config.json` | `~/.gemini/config/hooks.json` | `~/.gemini/GEMINI.md` | `~/.gemini/antigravity-cli/settings.json` |
 | Kimi Code | `~/.kimi-code/mcp.json` | `~/.kimi-code/config.toml` | none | none |
 | Amp | `~/.config/amp/settings.json` | none | `~/.config/amp/AGENTS.md` | none |
 
@@ -176,9 +176,13 @@ MCP servers are written as `tackroom-mcp-<name>` rows in `~/.dsh/cordis.patch.ym
 
 ### Antigravity
 
-Skills go to `~/.gemini/config/skills`, roles to `~/.gemini/config/agents/<name>.md`, MCP servers to `~/.gemini/config/mcp_config.json`, and hooks to `~/.gemini/config/hooks.json`. Both Antigravity App (2.0) and Antigravity CLI (`agy`) read `~/.gemini/config/`, while Gemini CLI reads none of those files. Only stdio MCP servers are written, and hooks cover `SessionStart`, `Stop`, `PreToolUse` and `PostToolUse`. It shares `~/.gemini/GEMINI.md` with Gemini CLI. `tackroom doctor` warns if any skill appears in more than one global root loaded by `agy` (`~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`).
+Skills go to `~/.gemini/config/skills`, roles to `~/.gemini/config/agents/<name>.md`, MCP servers to `~/.gemini/config/mcp_config.json`, hooks to `~/.gemini/config/hooks.json`, and CLI `settings:` to `~/.gemini/antigravity-cli/settings.json`. Both Antigravity App (2.0) and Antigravity CLI (`agy`) read `~/.gemini/config/`, while Gemini CLI reads none of those files. Only stdio MCP servers are written, and hooks cover `SessionStart`, `Stop`, `PreInvocation`, `PostInvocation`, `PreToolUse` and `PostToolUse`. It shares `~/.gemini/GEMINI.md` with Gemini CLI.
+
+`tackroom doctor` runs three Antigravity checks: duplicate skills across the global roots `agy` loads (`~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`), legacy Gemini CLI role files in `~/.gemini/agents` (whose Gemini tool names do not match Antigravity), and the 24 KB rule limit on `~/.gemini/GEMINI.md`.
 
 An external source with `plugin: true` is installed with `agy plugin install` into `~/.gemini/config/plugins/<plugin>`, subagents included, and gets no skill links here ([plugins.md](plugins.md#install-a-plugin-from-github)).
+
+If you use Claude Code and Antigravity side by side, prefer `tackroom sync` over Antigravity's one-shot `/migrate-agent-settings` plugin import: `tackroom` keeps skills, tool-mapped subagents, MCP servers, hooks and CLI settings live-synced from `~/.agents` without duplicating them into a static snapshot plugin.
 
 A config written before tackroom 3.4 keeps `skill_root: ~/.gemini/antigravity-cli/skills` for `agy` and has no `agent_root`, so it gets no roles. Run `tackroom setup` again to add `agent_root: ~/.gemini/config/agents`, or add the line yourself; `setup` leaves the `skill_root` you have.
 

@@ -129,7 +129,7 @@ The view is a local dashboard over your config with a per-harness sync plan. It 
 
 ## Per-harness settings
 
-`settings:` on an agent is a map of dotted key to value, written into that harness's own settings file. Four harnesses support it; other harnesses report `settings unsupported` and ignore the block.
+`settings:` on an agent is a map of dotted key to value, written into that harness's own settings file. Five harnesses support it; other harnesses report `settings unsupported` and ignore the block.
 
 | Harness key | Settings file |
 |---|---|
@@ -137,6 +137,7 @@ The view is a local dashboard over your config with a per-harness sync plan. It 
 | `codex` | `~/.codex/config.toml` |
 | `pi` | `~/.pi/agent/settings.json` |
 | `omp` | `~/.omp/agent/config.yml` |
+| `agy` | `~/.gemini/antigravity-cli/settings.json` |
 
 ```yaml
 agents:
