@@ -605,7 +605,7 @@ function overviewModel() {
     ...jobs.filter((job) => job.health === 'fail').sort(byLastRun).map((job) => ['job', jobItem(job)]),
     ...agents.filter((agent) => harnessState(agent).st === 'fail').map((agent) => ['harness', harnessItem(agent, harnessState(agent))]),
     ...hosts.filter((host) => host.health === 'fail').map((host) => ['machine', machineItem([host])]),
-    ...(data ? downHosts(data) : []).filter((host) => !hosts.some((item) => item.host === host && item.health !== 'ok')).map((host) => ['machine', unreachableItem(host, data)]),
+    ...(data ? downHosts(data) : []).filter((host) => !hosts.some((item) => item.host === host && !['ok', 'offline'].includes(item.health))).map((host) => ['machine', unreachableItem(host, data)]),
   ];
   const warn = [
     ...jobs.filter((job) => job.health === 'warn').sort(byLastRun).map((job) => ['job', jobItem(job)]),
@@ -758,7 +758,10 @@ function everythingElse(syncWaiting) {
   const healthy = jobs.filter((job) => job.health === 'ok').length;
   const quiet = jobs.filter((job) => job.health === 'paused' || job.health === 'idle');
   if (healthy || quiet.length) lines.push(restLine('#crons', healthy ? OK : ['i-pause', 'st-off'], healthy ? `${plural(healthy, 'cron')} healthy` : plural(quiet.length, 'cron'), restCounts(quiet), null, !healthy));
-  const offline = machines().filter((host) => host.health === 'offline').map((host) => hostName(host.host));
+  // A lone remote host is not in machines(), so the crons collect names it.
+  const known = machines();
+  const offline = [...known.filter((host) => host.health === 'offline').map((host) => host.host),
+    ...(store.crons ? offlineHosts(store.crons) : []).filter((host) => !known.some((item) => item.host === host))].map(hostName);
   if (offline.length) lines.push(restLine(null, ['i-laptop', 'st-off'], `${names(offline)} ${offline.length === 1 ? 'is' : 'are'} offline`, ''));
   const hosts = machines().filter((host) => host.health !== 'offline');
   if (hosts.length > 1) {

@@ -400,7 +400,7 @@ export default class Tackroom extends View {
       ...jobs.filter((j) => j.health === "fail").map((job) => ({ kind: "job", job })),
       ...(d?.agents ?? []).filter((a) => harnessLevel(a) === "fail").map((a) => ({ kind: "harness", a })),
       ...machines.filter((m) => m.health === "fail").map((m) => ({ kind: "machines", hosts: [m] })),
-      ...(c ? downHosts(c) : []).filter((h) => !machines.some((m) => m.host === h && m.health !== "ok")).map((host) => ({ kind: "down", host })),
+      ...(c ? downHosts(c) : []).filter((h) => !machines.some((m) => m.host === h && !["ok", "offline"].includes(m.health))).map((host) => ({ kind: "down", host })),
     ];
     const warn = [
       ...jobs.filter((j) => j.health === "warn").map((job) => ({ kind: "job", job })),

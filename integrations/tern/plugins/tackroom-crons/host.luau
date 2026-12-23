@@ -767,6 +767,11 @@ local function crons_view(state)
 					ui.span("  " .. detail, "muted"),
 				}))
 			end
+		elseif string.sub(detail, 1, 8) == "offline:" then
+			if not probed[a.host] then
+				probed[a.host] = true
+				table.insert(kids, ui.text({ ui.span(host_name(a.host), "strong"), ui.span("  offline", "muted") }))
+			end
 		elseif a.state == "unreadable" then
 			table.insert(kids, ui.text({
 				ui.span(host_name(a.host), "strong error"),
@@ -948,8 +953,11 @@ local function now_view(state)
 			}))
 		end
 		table.insert(kids, ui.section(section_head("Machines", #sick), { ui.lines(lines) }))
-	elseif #machines > 1 then
-		table.insert(kids, ui.text({ ui.span("● ", "success"), ui.span(plural(#machines - offline, "machine") .. " in sync" .. (offline > 0 and (", " .. offline .. " offline") or ""), "muted") }))
+	elseif #machines - offline > 1 then
+		table.insert(kids, ui.text({ ui.span("● ", "success"), ui.span(plural(#machines - offline, "machine") .. " in sync", "muted") }))
+	end
+	if offline > 0 then
+		table.insert(kids, ui.text({ ui.span("● ", "muted"), ui.span(plural(offline, "machine") .. " offline", "muted") }))
 	end
 	return kids
 end

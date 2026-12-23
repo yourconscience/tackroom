@@ -75,6 +75,7 @@ const TEXT_TONE: Record<string, string> = {
   ok: "text-success",
   warn: "text-warning-text",
   fail: "text-destructive-text",
+  offline: "text-muted-foreground",
 };
 const VERB: Record<Verb, [string, string, string]> = {
   run: ["Run now", "Started", "Play"],

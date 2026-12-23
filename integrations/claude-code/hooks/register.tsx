@@ -45,6 +45,7 @@ const TONE: Record<string, string> = {
   warn: 'warning',
   ok: 'success',
   idle: 'inactive',
+  offline: 'inactive',
   paused: 'inactive',
 }
 const DONE: Record<string, string> = {
