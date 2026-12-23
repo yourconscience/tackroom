@@ -407,7 +407,7 @@ func planAgyPlugins(cfg config, home string) (nativePluginPlan, error) {
 			Enabled *bool `json:"enabled"`
 		} `json:"plugins"`
 	}
-	settingsPath := agentConfig{Name: agentAgy}.paths(home).Settings
+	settingsPath := agentConfig{Name: agentAgy}.paths(home).PluginConfig
 	if err := readJSONFile(settingsPath, &settings); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return plan, fmt.Errorf("parse %s: %w", settingsPath, err)
 	}
@@ -555,11 +555,15 @@ func nativePluginRunner(agent agentConfig, home string) (func(args ...string) er
 	if agent.harnessName() == agentClaudeCode && agent.moved(home) {
 		claudeDir = paths.Dir
 	}
+	backupTarget := paths.Settings
+	if paths.PluginConfig != "" {
+		backupTarget = paths.PluginConfig
+	}
 	backedUp := false
 	return func(args ...string) error {
 		if !backedUp {
-			if err := backupNativeConfig(paths.Settings, newConflictBackupDir(home), home); err != nil {
-				return fmt.Errorf("%s plugins: back up %s: %w", agentName, paths.Settings, err)
+			if err := backupNativeConfig(backupTarget, newConflictBackupDir(home), home); err != nil {
+				return fmt.Errorf("%s plugins: back up %s: %w", agentName, backupTarget, err)
 			}
 			backedUp = true
 		}

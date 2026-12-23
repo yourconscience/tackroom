@@ -43,7 +43,7 @@ Twelve harnesses get hooks. OpenCode, DeepSeek Harness and Amp have no hook surf
 | Gemini CLI | `~/.gemini/settings.json` | See below |
 | Cursor | `~/.cursor/hooks.json` | See below |
 | GitHub Copilot CLI | `~/.copilot/hooks/tackroom.json` | `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop`, `ErrorOccurred`, `PreCompact` |
-| Antigravity CLI | `~/.gemini/config/hooks.json` | `SessionStart`, `Stop`, `PreToolUse`, `PostToolUse` |
+| Antigravity CLI | `~/.gemini/config/hooks.json` | `SessionStart`, `Stop`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse` |
 | Kimi Code | `~/.kimi-code/config.toml` | `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`, `PreCompact` |
 | Pi | `~/.pi/agent/extensions/tackroom-<name>.ts` | `SessionStart`, `SessionEnd` |
 | OMP | `~/.omp/agent/hooks/post/tackroom-<name>.ts` | `SessionStart`, `SessionEnd` |
