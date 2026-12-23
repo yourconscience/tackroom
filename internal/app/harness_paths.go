@@ -78,9 +78,11 @@ var defaultHarnessPaths = map[string]harnessPaths{
 		Dir: "~/.config/devin", Detect: "devin",
 		Skills: "skills", MCP: "mcp_config.json", RootDoc: "AGENTS.md",
 	},
-	agentGemini: {
-		Dir: "~/.gemini", Detect: "gemini",
-		Skills: "skills", Roles: "agents", MCP: "settings.json", Hooks: "settings.json", RootDoc: "GEMINI.md",
+	// Kiro CLI and the Kiro IDE share ~/.kiro (https://kiro.dev/docs/skills.md,
+	// https://kiro.dev/docs/mcp/configuration.md, https://kiro.dev/docs/steering.md).
+	agentKiro: {
+		Dir: "~/.kiro", Detect: "kiro-cli",
+		Skills: "skills", MCP: "settings/mcp.json", RootDoc: "steering/AGENTS.md",
 	},
 	// tackroom.json is the hook file tackroom owns in Copilot's and Grok
 	// Build's hooks folders; other files there are left alone.
@@ -97,10 +99,8 @@ var defaultHarnessPaths = map[string]harnessPaths{
 		Skills: "skills", MCP: "cordis.patch.yml", RootDoc: "AGENTS.md",
 	},
 	// Antigravity App and Antigravity CLI share ~/.gemini/config
-	// (https://antigravity.google/docs/skills). ~/.gemini/GEMINI.md is Gemini
-	// CLI's file too; both adapters write the same link. ~/.gemini/AGENTS.md is
-	// not used: agy loads it next to GEMINI.md, so both would inject the same
-	// text.
+	// (https://antigravity.google/docs/skills). ~/.gemini/AGENTS.md is not
+	// used: agy loads it next to GEMINI.md, so both would inject the same text.
 	agentAgy: {
 		Dir: "~/.gemini", Detect: "agy",
 		Skills: "config/skills", Roles: "config/agents", MCP: "config/mcp_config.json", Hooks: "config/hooks.json",
