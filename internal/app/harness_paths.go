@@ -20,12 +20,12 @@ type harnessPaths struct {
 	FollowEnv string
 	FollowSub string
 
-	Detect   string // executable; `detect` in an agent entry overrides it
-	Skills   string // `skill_root` overrides it
-	Roles    string // `agent_root` overrides it
-	MCP      string
-	MovedMCP string // MCP when Dir is moved, for a file that is outside Dir by default
-	Hooks    string // a folder for Pi and OMP, which take one file per hook
+	Detect       string // executable; `detect` in an agent entry overrides it
+	Skills       string // `skill_root` overrides it
+	Roles        string // `agent_root` overrides it
+	MCP          string
+	MovedMCP     string // MCP when Dir is moved, for a file that is outside Dir by default
+	Hooks        string // a folder for Pi and OMP, which take one file per hook
 	Settings     string
 	PluginConfig string // plugin enablement file when distinct from Settings
 	RootDoc      string
