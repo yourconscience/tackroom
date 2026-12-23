@@ -49,6 +49,8 @@ func runHostsFix(args []string) error {
 		switch {
 		case h.Fix == "" && h.Health == "ok":
 			fmt.Printf("%s: nothing to fix\n", h.Host)
+		case h.Health == "offline":
+			fmt.Printf("%s: skipped, it is offline\n", h.Host)
 		case h.Fix == "":
 			fmt.Printf("%s: nothing to fix with a command: %s\n", h.Host, h.Summary)
 		case !h.FixRunnable:

@@ -614,7 +614,7 @@ function MachineCard({
           onClick: onChanges,
         }]
       : []),
-    ...(machine.health !== "ok"
+    ...(machine.health !== "ok" && machine.health !== "offline"
       ? [{ label: "Ask agent", icon: "Bot", onClick: onAsk }]
       : []),
   ];
@@ -963,7 +963,7 @@ export function TackroomTab() {
       actions: [{ label: "Review sync", icon: "ArrowReloadHorizontal", primary: true, busyKey: "plan", onClick: () => void showPlan() }],
     });
   for (const machine of dash?.machines ?? []) {
-    if (machine.health === "ok") continue;
+    if (machine.health === "ok" || machine.health === "offline") continue;
     const blocked = machine.host === "local" && machine.summary.startsWith("Pull blocked");
     const dirty = machine.host === "local" && /uncommitted/.test(machine.summary);
     problems.push({

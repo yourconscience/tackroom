@@ -317,7 +317,7 @@ func manifestEntryRead(entry cronManifestJob, access []cronAccess, sameHost func
 		if entry.Source != "" && a.State != "found" && a.State != "empty" {
 			return false
 		}
-		if a.State == "unreadable" || (a.State == "not_scanned" && strings.HasPrefix(a.Detail, "probe failed")) {
+		if a.State == "unreadable" || (a.State == "not_scanned" && (strings.HasPrefix(a.Detail, "probe failed") || strings.HasPrefix(a.Detail, offlinePrefix))) {
 			return false
 		}
 	}
@@ -398,6 +398,10 @@ func runCronProbe(host, only string) ([]probeSection, error) {
 	return runHostProbe(host, cronsProbeScript, only)
 }
 
+// offlinePrefix starts the error of a probe whose host did not answer at all.
+// The views read it in an access detail too: such a host is not a failure.
+const offlinePrefix = "offline: "
+
 // runHostProbe runs script under `sh -s -- TOKEN args...` on host, here for
 // "local" and over SSH otherwise, and parses the sections it prints.
 func runHostProbe(host, script string, args ...string) ([]probeSection, error) {
@@ -428,6 +432,15 @@ func runHostProbe(host, script string, args ...string) ([]probeSection, error) {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()
+		}
+		// ssh exits 255 for its own failures; any other code is the script's.
+		var exit *exec.ExitError
+		if host != "local" && errors.As(err, &exit) && exit.ExitCode() == 255 {
+			for _, line := range strings.Split(msg, "\n") {
+				if sshOfflinePattern.MatchString(line) {
+					return nil, fmt.Errorf("%s%s", offlinePrefix, strings.TrimSpace(line))
+				}
+			}
 		}
 		return nil, fmt.Errorf("probe failed: %s", firstLine(msg))
 	}

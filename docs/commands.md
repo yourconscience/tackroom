@@ -151,7 +151,8 @@ All seven are in [crons.md](crons.md). The hosts in `crons.hosts` are also the m
 
 | State | When |
 |---|---|
-| `fail` | The machine cannot be reached, has no tackroom, its `status` fails (for example, no `tackroom.yaml`), its last `tackroom pull` reached the remote but the config root refused the update (local changes in the way, or diverged history), or it runs a tackroom a major version behind this machine's. |
+| `offline` | Nothing answers at the machine's address: it is asleep, off or away. No view counts it as a problem, and `hosts fix` skips it. |
+| `fail` | The machine answers but ssh cannot log in, it has no tackroom, its `status` fails (for example, no `tackroom.yaml`), its last `tackroom pull` reached the remote but the config root refused the update (local changes in the way, or diverged history), or it runs a tackroom a major version behind this machine's. |
 | `warn` | Its last `tackroom pull` could not reach the remote, its `tackroom.yaml` is not committed (so no other machine can pull it), it is out of sync, behind or diverged, has uncommitted changes or runs an older tackroom than this machine. |
 | `ok` | Otherwise. |
 

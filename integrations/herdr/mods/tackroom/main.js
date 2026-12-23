@@ -48,7 +48,7 @@ const JOB = { fail: ["fail", "failing"], warn: ["warn", "last run failed"], idle
 const jobLevel = (j) => (JOB[j.health] ?? ["warn"])[0];
 const DONE = { run: "Started", pause: "Paused", resume: "Resumed" };
 const VERB = { run: "Run now", pause: "Pause", resume: "Resume" };
-const MACHINE = { ok: "healthy", warn: "needs attention", fail: "failing" };
+const MACHINE = { offline: "offline", ok: "healthy", warn: "needs attention", fail: "failing" };
 // The sources the Overview draws from. One that has not loaded once keeps the answer from
 // reading "All clear"; one that failed with nothing to show is a row with Retry.
 const OVERVIEW = ["plan", "inventory", "crons", "hosts"];
@@ -135,6 +135,8 @@ function downHosts(d) {
     return access.every((a) => a.state === "not_scanned") && access.some((a) => (a.detail || "").startsWith("probe failed"));
   });
 }
+// Hosts that did not answer at all: asleep, off or away. Said, never counted as a failure.
+const offlineHosts = (d) => [...new Set(d.access.map((a) => a.host))].filter((h) => d.access.filter((a) => a.host === h).every((a) => (a.detail || "").startsWith("offline")));
 const downDetail = (d, h) => d.access.find((a) => a.host === h && (a.detail || "").startsWith("probe failed"))?.detail ?? "";
 
 // Every job that is not failing, as "1 last run failed, 12 healthy, 2 paused, 1 not run yet".
@@ -383,7 +385,7 @@ export default class Tackroom extends View {
   // What the Overview answers, from every source. The headline, the rows under
   // it and the tab's badge all come from here, so they cannot disagree.
   // Failing: a failing cron, a harness with a conflict or an unreadable config,
-  // a failing machine (unreachable, not set up, a major version behind), a host
+  // a failing machine (it refused ssh, not set up, a major version behind), a host
   // the crons collect could not reach. Needs attention: a cron whose last run
   // failed, a sync waiting, a machine that needs attention, a source the audit
   // blocked, and a source that did not load. pending: sources still loading for
@@ -393,7 +395,7 @@ export default class Tackroom extends View {
     const c = this.src.crons.data;
     const jobs = c?.jobs ?? [];
     const machines = this.machines();
-    const sick = machines.filter((m) => m.health !== "ok" && m.health !== "fail");
+    const sick = machines.filter((m) => !["ok", "fail", "offline"].includes(m.health));
     const fail = [
       ...jobs.filter((j) => j.health === "fail").map((job) => ({ kind: "job", job })),
       ...(d?.agents ?? []).filter((a) => harnessLevel(a) === "fail").map((a) => ({ kind: "harness", a })),
@@ -1011,7 +1013,7 @@ export default class Tackroom extends View {
 
   // One machine of `tackroom hosts`: its name, summary, the command that fixes it and its health.
   machineRow(m, t) {
-    const level = { ok: "ok", warn: "warn", fail: "fail" }[m.health] ?? "warn";
+    const level = { ok: "ok", warn: "warn", fail: "fail", offline: "off" }[m.health] ?? "warn";
     return h_flex().gap(8).items_start().text_size(12)
       .child(div().w(76).flex_none().truncate().font_semibold().child(hostName(m.host)))
       .child(v_flex().flex_1().min_w(0).gap(2)
@@ -1142,7 +1144,10 @@ export default class Tackroom extends View {
       ...down.map((h) => `${hostName(h)} unreachable`)].filter(Boolean).join(", ") || "No scheduled jobs";
     const level = fails.length || down.length ? "fail" : warns.length ? "warn" : jobs.length ? "ok" : "off";
     const counts = restCounts(jobs);
-    const items = [this.answer(level, title, hosts.length ? `On ${andList(hosts.map(hostName))}${counts ? `: ${counts}` : ""}.` : "", t,
+    const offline = offlineHosts(d);
+    const seen = hosts.filter((h) => !offline.includes(h));
+    const said = [seen.length ? `On ${andList(seen.map(hostName))}${counts ? `: ${counts}` : ""}.` : "", offline.length ? `${andList(offline.map(hostName))} ${offline.length === 1 ? "is" : "are"} offline.` : ""].filter(Boolean).join(" ");
+    const items = [this.answer(level, title, said, t,
       this.link("add", "Add cron", () => this.openForm("add"), false, t))];
     const failing = [
       ...down.map((h) => this.card(`down:${h}`, { name: `${hostName(h)} unreachable`, why: sentence(cap(downDetail(d, h))) }, t)),

@@ -6,8 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+// sshOfflinePattern matches what ssh says when nothing at the address answers:
+// the machine is asleep, off or away. A machine that answers and then refuses
+// (its host key, the login, a closed port) does not match.
+var sshOfflinePattern = regexp.MustCompile(`(?i)timed out|timeout, server|no route to host|host is down|network is (unreachable|down)|could not resolve hostname`)
 
 // sshOptions are the options every ssh call tackroom makes to host starts
 // with. A call never prompts and gives up connecting after ten seconds. The

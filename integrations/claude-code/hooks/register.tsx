@@ -442,6 +442,9 @@ export const register: Register = (on, options) => {
         access.length > 0 &&
         access.every(a => a.state === 'not_scanned') &&
         access.some(a => (a.detail ?? '').startsWith('probe failed'))
+      const isOffline =
+        access.length > 0 &&
+        access.every(a => (a.detail ?? '').startsWith('offline'))
       const counts = ORDER.map(health => ({
         health,
         n: p.jobs.filter(j => j.host === host && j.health === health).length,
@@ -453,6 +456,7 @@ export const register: Register = (on, options) => {
           {isDown && (
             <Text color="error">unreachable: {access[0]?.detail}</Text>
           )}
+          {isOffline && <Text dimColor>offline</Text>}
           {!isDown &&
             counts.map(c => (
               <Text>

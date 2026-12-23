@@ -26,6 +26,8 @@ func Mark(kind string) string {
 		return Green.Render("✓")
 	case "warn":
 		return Yellow.Render("!")
+	case "offline":
+		return Dim.Render("○")
 	default:
 		return Red.Render("✗")
 	}

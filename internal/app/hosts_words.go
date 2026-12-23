@@ -20,7 +20,9 @@ var hostVersionPattern = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)`)
 // --config path a local fix must carry; self is this binary, which a local fix
 // runs; localUncommitted says this machine has not committed its tackroom.yaml.
 //
-// fail: unreachable, no tackroom, status errored (not set up, unreadable
+// offline: nothing answered at its address, so it is asleep, off or away. That
+// is not a problem, and no view counts it as one. fail: it answered but ssh
+// could not log in, no tackroom, status errored (not set up, unreadable
 // config), a pull the config root refuses (local changes or diverged), or a
 // tackroom a major version behind this machine's. warn: a pull that could not
 // reach the remote, config not committed, out of sync, behind or diverged,
@@ -61,6 +63,9 @@ func annotateHost(h *hostJSON, version, config, self string, localUncommitted bo
 
 	var parts []string
 	switch {
+	case h.offline:
+		h.Health, h.Summary = "offline", "Offline: "+h.Error
+		return
 	case !h.Reachable:
 		h.Health, h.Summary = "fail", "Unreachable: "+h.Error
 		return

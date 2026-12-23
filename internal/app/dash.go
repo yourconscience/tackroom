@@ -1169,6 +1169,8 @@ func (m dashModel) answer() (level, title string, fail, warn int, subs []string)
 	for _, h := range machines {
 		switch h.Health {
 		case "ok":
+		case "offline":
+			subs = append(subs, h.Host+" is offline.")
 		case "fail":
 			fail++
 			failKinds["machine"] = true
@@ -1288,6 +1290,8 @@ func (m dashModel) machineBlock(w int) []string {
 		switch h.Health {
 		case "ok":
 			out = append(out, ui.Mark("ok")+" "+name+"  "+ui.Dim.Render(machineSummary(h)))
+		case "offline":
+			out = append(out, ui.Mark("offline")+" "+name+"  "+ui.Dim.Render(h.Summary))
 		case "fail":
 			out = append(out, ui.Mark("fail")+" "+name+"  "+ui.Red.Render(h.Summary))
 		default:
@@ -1304,10 +1308,12 @@ func (m dashModel) machineBlock(w int) []string {
 // their block and for their line.
 func (m dashModel) machineTally() string {
 	var parts []string
-	failing, sick := 0, 0
+	failing, sick, offline := 0, 0, 0
 	for _, h := range m.machines() {
 		switch h.Health {
 		case "ok":
+		case "offline":
+			offline++
 		case "fail":
 			failing++
 		default:
@@ -1321,7 +1327,10 @@ func (m dashModel) machineTally() string {
 		parts = append(parts, ui.Yellow.Render(fmt.Sprintf("%d need attention", sick)))
 	}
 	if len(parts) == 0 {
-		parts = append(parts, ui.Dim.Render(fmt.Sprintf("%d in order", len(m.machines()))))
+		parts = append(parts, ui.Dim.Render(fmt.Sprintf("%d in order", len(m.machines())-offline)))
+	}
+	if offline > 0 {
+		parts = append(parts, ui.Dim.Render(fmt.Sprintf("%d offline", offline)))
 	}
 	return strings.Join(parts, ui.Dim.Render(" · "))
 }

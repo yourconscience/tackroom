@@ -236,9 +236,9 @@ function toJob(raw: z.infer<typeof collectedJobSchema>): Job {
   };
 }
 
-// What an alert reports: a harness sync cannot write, a machine that answers
-// but fails, and a cron job that fails or failed its last run. A machine that
-// does not answer is left out, because a sleeping laptop is not a failure.
+// What an alert reports: a harness sync cannot write, a machine that fails, and
+// a cron job that fails or failed its last run. A machine that does not answer
+// has the health "offline": a sleeping laptop is not a failure.
 function failures({ dash, jobs, dashError, cronError }: Overview) {
   const found: Record<string, string> = {};
   if (dash === null || jobs === null)
@@ -246,7 +246,7 @@ function failures({ dash, jobs, dashError, cronError }: Overview) {
   for (const name of dash?.harnesses.broken ?? [])
     found[`harness:${name}`] = `${name}: conflict or unreadable config`;
   for (const { host, health, summary } of dash?.machines ?? [])
-    if (health === "fail" && !summary.startsWith("Unreachable"))
+    if (health === "fail")
       found[`machine:${host}`] = `${host === "local" ? "This machine" : host}: ${summary}`;
   for (const job of jobs ?? [])
     if (job.health === "fail" || job.health === "warn")
