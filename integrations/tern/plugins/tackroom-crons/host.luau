@@ -767,6 +767,11 @@ local function crons_view(state)
 					ui.span("  " .. detail, "muted"),
 				}))
 			end
+		elseif string.sub(detail, 1, 8) == "offline:" then
+			if not probed[a.host] then
+				probed[a.host] = true
+				table.insert(kids, ui.text({ ui.span(host_name(a.host), "strong"), ui.span("  offline", "muted") }))
+			end
 		elseif a.state == "unreadable" then
 			table.insert(kids, ui.text({
 				ui.span(host_name(a.host), "strong error"),
@@ -930,9 +935,11 @@ local function now_view(state)
 	end
 
 	local machines = d.machines or {}
-	local sick = {}
+	local sick, offline = {}, 0
 	for _, m in ipairs(machines) do
-		if m.health ~= "ok" then
+		if m.health == "offline" then
+			offline = offline + 1
+		elseif m.health ~= "ok" then
 			table.insert(sick, m)
 		end
 	end
@@ -946,8 +953,11 @@ local function now_view(state)
 			}))
 		end
 		table.insert(kids, ui.section(section_head("Machines", #sick), { ui.lines(lines) }))
-	elseif #machines > 1 then
-		table.insert(kids, ui.text({ ui.span("● ", "success"), ui.span(plural(#machines, "machine") .. " in sync", "muted") }))
+	elseif #machines - offline > 1 then
+		table.insert(kids, ui.text({ ui.span("● ", "success"), ui.span(plural(#machines - offline, "machine") .. " in sync", "muted") }))
+	end
+	if offline > 0 then
+		table.insert(kids, ui.text({ ui.span("● ", "muted"), ui.span(plural(offline, "machine") .. " offline", "muted") }))
 	end
 	return kids
 end
@@ -1031,7 +1041,7 @@ local function tab_badge(state, tab)
 		for _, h in ipairs(state.hosts.data.hosts) do
 			if h.health == "fail" then
 				fail = fail + 1
-			elseif h.health ~= "ok" then
+			elseif h.health ~= "ok" and h.health ~= "offline" then
 				warn = warn + 1
 			end
 		end

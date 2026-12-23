@@ -1088,6 +1088,19 @@ func (m dashModel) downHosts() []string {
 	return down
 }
 
+// offlineHosts are the hosts of the crons collect that did not answer at all.
+func (m dashModel) offlineHosts() []string {
+	var offline []string
+	if m.crons != nil {
+		for _, a := range m.crons.Access {
+			if strings.HasPrefix(a.Detail, offlinePrefix) && !slices.Contains(offline, a.Host) {
+				offline = append(offline, a.Host)
+			}
+		}
+	}
+	return offline
+}
+
 // unreadableSources is how many cron sources the collect could not read.
 func (m dashModel) unreadableSources() int {
 	n := 0
@@ -1166,9 +1179,12 @@ func (m dashModel) answer() (level, title string, fail, warn int, subs []string)
 	machines := m.machines()
 	counted := map[string]bool{}
 	sick := 0
+	var offline []string
 	for _, h := range machines {
 		switch h.Health {
 		case "ok":
+		case "offline":
+			offline = append(offline, h.Host)
 		case "fail":
 			fail++
 			failKinds["machine"] = true
@@ -1179,6 +1195,15 @@ func (m dashModel) answer() (level, title string, fail, warn int, subs []string)
 		}
 	}
 	warn += sick
+	// A lone remote host is not in machines, so the crons collect names it.
+	for _, h := range m.offlineHosts() {
+		if !slices.ContainsFunc(machines, func(x hostJSON) bool { return x.Host == h }) {
+			offline = append(offline, h)
+		}
+	}
+	for _, h := range offline {
+		subs = append(subs, h+" is offline.")
+	}
 	switch {
 	case m.hosts != nil && m.hostsErr != "":
 		subs = append(subs, "Machines as of "+m.hostsAt.Format("15:04")+".")
@@ -1288,6 +1313,8 @@ func (m dashModel) machineBlock(w int) []string {
 		switch h.Health {
 		case "ok":
 			out = append(out, ui.Mark("ok")+" "+name+"  "+ui.Dim.Render(machineSummary(h)))
+		case "offline":
+			out = append(out, ui.Mark("offline")+" "+name+"  "+ui.Dim.Render(h.Summary))
 		case "fail":
 			out = append(out, ui.Mark("fail")+" "+name+"  "+ui.Red.Render(h.Summary))
 		default:
@@ -1304,10 +1331,12 @@ func (m dashModel) machineBlock(w int) []string {
 // their block and for their line.
 func (m dashModel) machineTally() string {
 	var parts []string
-	failing, sick := 0, 0
+	failing, sick, offline := 0, 0, 0
 	for _, h := range m.machines() {
 		switch h.Health {
 		case "ok":
+		case "offline":
+			offline++
 		case "fail":
 			failing++
 		default:
@@ -1321,7 +1350,10 @@ func (m dashModel) machineTally() string {
 		parts = append(parts, ui.Yellow.Render(fmt.Sprintf("%d need attention", sick)))
 	}
 	if len(parts) == 0 {
-		parts = append(parts, ui.Dim.Render(fmt.Sprintf("%d in order", len(m.machines()))))
+		parts = append(parts, ui.Dim.Render(fmt.Sprintf("%d in order", len(m.machines())-offline)))
+	}
+	if offline > 0 {
+		parts = append(parts, ui.Dim.Render(fmt.Sprintf("%d offline", offline)))
 	}
 	return strings.Join(parts, ui.Dim.Render(" · "))
 }

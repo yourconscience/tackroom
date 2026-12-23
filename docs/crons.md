@@ -213,7 +213,7 @@ Each job is one JSON record. Main fields:
 | `found` | Read successfully, at least one job. |
 | `empty` | Read successfully, no jobs, or the scheduler is not installed. |
 | `unreadable` | The state exists but could not be read: a permission error, a database that will not open, a GUI launchd domain not available to the SSH session. |
-| `not_scanned` | Not attempted: wrong OS for the source, host unreachable, or a documented gap. |
+| `not_scanned` | Not attempted: wrong OS for the source, host offline (the detail starts with `offline:`) or not probed (`probe failed:`), or a documented gap. |
 
 ### How owned units are written
 

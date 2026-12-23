@@ -558,6 +558,8 @@ function unreachable(host, data) {
   return access.length > 0 && access.every((entry) => entry.state === 'not_scanned') && access.some((entry) => (entry.detail || '').startsWith('probe failed'));
 }
 function downHosts(data) { return cronHosts(data).filter((host) => unreachable(host, data)); }
+// Hosts that did not answer at all: asleep, off or away. Said, never counted as a failure.
+function offlineHosts(data) { return cronHosts(data).filter((host) => { const access = hostAccess(host, data); return access.length > 0 && access.every((entry) => (entry.detail || '').startsWith('offline')); }); }
 function unreadableSources(data) { return (data.access || []).filter((entry) => entry.state === 'unreadable'); }
 function unreadableItem(entry) {
   return issue(`${entry.source} on ${hostName(entry.host)}`, 'unreadable', [
@@ -595,7 +597,7 @@ function overviewModel() {
   const data = store.crons;
   const jobs = data?.jobs || [];
   const hosts = machines();
-  const sick = hosts.filter((host) => host.health !== 'ok' && host.health !== 'fail');
+  const sick = hosts.filter((host) => !['ok', 'fail', 'offline'].includes(host.health));
   const agents = inv?.agents || [];
   const outOfSync = agents.filter((agent) => harnessState(agent).st === 'warn');
   const syncWaiting = Boolean(inv) && (outOfSync.length > 0 || Boolean(inv.repo_state && inv.repo_state !== 'synced'));
@@ -603,7 +605,7 @@ function overviewModel() {
     ...jobs.filter((job) => job.health === 'fail').sort(byLastRun).map((job) => ['job', jobItem(job)]),
     ...agents.filter((agent) => harnessState(agent).st === 'fail').map((agent) => ['harness', harnessItem(agent, harnessState(agent))]),
     ...hosts.filter((host) => host.health === 'fail').map((host) => ['machine', machineItem([host])]),
-    ...(data ? downHosts(data) : []).filter((host) => !hosts.some((item) => item.host === host && item.health !== 'ok')).map((host) => ['machine', unreachableItem(host, data)]),
+    ...(data ? downHosts(data) : []).filter((host) => !hosts.some((item) => item.host === host && !['ok', 'offline'].includes(item.health))).map((host) => ['machine', unreachableItem(host, data)]),
   ];
   const warn = [
     ...jobs.filter((job) => job.health === 'warn').sort(byLastRun).map((job) => ['job', jobItem(job)]),
@@ -756,8 +758,13 @@ function everythingElse(syncWaiting) {
   const healthy = jobs.filter((job) => job.health === 'ok').length;
   const quiet = jobs.filter((job) => job.health === 'paused' || job.health === 'idle');
   if (healthy || quiet.length) lines.push(restLine('#crons', healthy ? OK : ['i-pause', 'st-off'], healthy ? `${plural(healthy, 'cron')} healthy` : plural(quiet.length, 'cron'), restCounts(quiet), null, !healthy));
-  const hosts = machines();
-  if (hosts.length) {
+  // A lone remote host is not in machines(), so the crons collect names it.
+  const known = machines();
+  const offline = [...known.filter((host) => host.health === 'offline').map((host) => host.host),
+    ...(store.crons ? offlineHosts(store.crons) : []).filter((host) => !known.some((item) => item.host === host))].map(hostName);
+  if (offline.length) lines.push(restLine(null, ['i-laptop', 'st-off'], `${names(offline)} ${offline.length === 1 ? 'is' : 'are'} offline`, ''));
+  const hosts = machines().filter((host) => host.health !== 'offline');
+  if (hosts.length > 1) {
     const commits = new Set(hosts.map((host) => host.commit));
     const same = commits.size === 1 && hosts[0].commit;
     const versions = new Map();
@@ -1239,7 +1246,9 @@ function renderCrons(root) {
   const title = [jobs.length ? (fails.length ? `${fails.length} of ${jobs.length} jobs failing` : `${plural(jobs.length, 'job')}, none failing`) : '',
     ...down.map((host) => `${hostName(host)} unreachable`), unreadable.length ? `${plural(unreadable.length, 'scheduler')} unreadable` : ''].filter(Boolean).join(', ') || 'No scheduled jobs';
   const counts = restCounts(jobs);
-  const said = [hosts.length ? `On ${names(hosts.map(hostName))}${counts ? `: ${counts}` : ''}.` : '', jobs.length ? nextLine(jobs) : HELP.crons].filter(Boolean).join(' ');
+  const offline = offlineHosts(data);
+  const seen = hosts.filter((host) => !offline.includes(host));
+  const said = [seen.length ? `On ${names(seen.map(hostName))}${counts ? `: ${counts}` : ''}.` : '', offline.length ? `${names(offline.map(hostName))} ${offline.length === 1 ? 'is' : 'are'} offline.` : '', jobs.length ? nextLine(jobs) : HELP.crons].filter(Boolean).join(' ');
   const folds = hosts.map((host) => [host, rest.filter((job) => job.host === host)]).filter(([, list]) => list.length);
   const strip = fireStrip(jobs, hosts);
   mount(root,

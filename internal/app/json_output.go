@@ -148,7 +148,7 @@ type hostJSON struct {
 	Synced       bool            `json:"synced"`
 	OutOfSync    []hostAgentJSON `json:"out_of_sync"`
 	Error        string          `json:"error,omitempty"`
-	// Health (ok, warn or fail), Summary and Fix are what both views draw
+	// Health (ok, warn, fail or offline), Summary and Fix are what both views draw
 	// (hosts_words.go). Fix is a command to run on this machine. FixRunnable:
 	// `tackroom hosts fix` runs it; otherwise the user does.
 	Health      string `json:"health"`
@@ -156,6 +156,7 @@ type hostJSON struct {
 	Fix         string `json:"fix,omitempty"`
 	FixRunnable bool   `json:"fix_runnable"`
 
+	offline   bool       // nothing answered at its address
 	pull      *pullState // the last failed git step of its tackroom pull
 	bin       string     // the tackroom the probe ran
 	onPath    bool       // found on the host's non-login PATH

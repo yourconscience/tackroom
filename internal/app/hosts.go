@@ -131,7 +131,8 @@ func probeHost(host, bin, config string) hostJSON {
 	h := hostJSON{Host: host, OutOfSync: []hostAgentJSON{}}
 	sections, err := runHostProbe(host, hostsProbeScript, bin, config)
 	if err != nil {
-		h.Error = strings.TrimPrefix(err.Error(), "probe failed: ")
+		h.Error, h.offline = strings.CutPrefix(err.Error(), offlinePrefix)
+		h.Error = strings.TrimPrefix(h.Error, "probe failed: ")
 		return h
 	}
 	h.Reachable = true
