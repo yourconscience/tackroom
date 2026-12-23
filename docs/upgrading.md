@@ -2,6 +2,13 @@
 
 What changed in each release since 2.0, newest first, with what to do on every machine that shares your config root, and how to move from dotagents. How to install a new release is in [Upgrade](setup.md#upgrade).
 
+## To 3.7
+
+Nothing to migrate.
+
+- New: a machine in `crons.hosts` that does not answer, because it is asleep, off or away, is `offline`: drawn in grey, named, and not counted as failing or as needing attention in `tackroom hosts`, the dash, the web view and every panel. `tackroom hosts fix` skips it. A machine that answers but refuses the login still fails. In `hosts --json` and `dash --json` its `health` is `offline`; in `cron collect` the access detail starts with `offline:`. See [commands.md](commands.md).
+- New: an owned job can set `env`, the variables its command starts with, on launchd, systemd and crontab. See [crons.md](crons.md).
+
 ## To 3.6
 
 On each Mac, run `tackroom cron apply` once, so the launchd jobs tackroom owns move behind one tackroom entry in Login Items. Nothing else to migrate.
