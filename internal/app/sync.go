@@ -332,7 +332,7 @@ func runSync(opts runOptions) error {
 	reports = runnable
 	if identical := len(replaceableIdenticalPaths(reports)); identical > 0 {
 		if backupDir == "" {
-			backupDir = newConflictBackupDir(home)
+			backupDir = freeConflictBackupDir(home)
 		}
 		copies, err := backupIdenticalCopies(reports, backupDir, home)
 		moved = append(moved, copies...)
@@ -580,7 +580,7 @@ func runSyncDryRun(opts runOptions) error {
 		listReplaceableConflicts(streams.out, reports, home)
 	}
 	if identical := replaceableIdenticalPaths(reports); len(identical) > 0 {
-		fmt.Fprintf(streams.out, "\n%d file(s) identical to the shared copy would be moved to %s and replaced by links:\n", len(identical), newConflictBackupDir(home))
+		fmt.Fprintf(streams.out, "\n%d file(s) identical to the shared copy would be moved to %s and replaced by links:\n", len(identical), freeConflictBackupDir(home))
 		for _, path := range identical {
 			fmt.Fprintf(streams.out, "  %s\n", path)
 		}
@@ -831,7 +831,7 @@ func listReplaceableConflicts(w io.Writer, reports []agentReport, home string) {
 	if len(paths) == 0 {
 		return
 	}
-	backupDir := newConflictBackupDir(home)
+	backupDir := freeConflictBackupDir(home)
 	fmt.Fprintf(w, "\n%d existing file(s) differ from the shared copy and would be moved to %s and replaced by the shared copies:\n", len(paths), backupDir)
 	for _, path := range paths {
 		fmt.Fprintf(w, "  %s\n", path)
@@ -909,7 +909,7 @@ func replaceAllConflicts(reports []agentReport, home string, streams setupIO, co
 	if len(pending) == 0 {
 		return "", nil, nil
 	}
-	backupDir := newConflictBackupDir(home)
+	backupDir := freeConflictBackupDir(home)
 	if confirm {
 		fmt.Fprintf(streams.out, "\n%d existing file(s) differ from the shared copy and will be replaced by the shared copies:\n", len(pending))
 		for _, path := range pending {

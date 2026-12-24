@@ -31,6 +31,17 @@ func newConflictBackupDir(home string) string {
 	return filepath.Join(conflictBackupRoot(home), time.Now().UTC().Format("20060102T150405Z"))
 }
 
+// freeConflictBackupDir is newConflictBackupDir under a name no earlier backup
+// took: two commands in one second get separate backups.
+func freeConflictBackupDir(home string) string {
+	base := newConflictBackupDir(home)
+	dir := base
+	for n := 2; pathExists(dir); n++ {
+		dir = fmt.Sprintf("%s-%d", base, n)
+	}
+	return dir
+}
+
 // replaceConflicts moves every replaceable native path into backupDir (keeping
 // its path relative to home) and turns the conflict into a pending link, so
 // the normal apply step links it. Other conflicts stay on the report.

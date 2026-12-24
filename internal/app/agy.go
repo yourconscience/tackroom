@@ -291,8 +291,8 @@ func checkAgyDuplicateSkills(_ string, home string, cfg config) checkResult {
 // agy is active. Antigravity loads ~/.gemini/agents alongside
 // ~/.gemini/config/agents, and legacy Gemini CLI role files use tool names
 // (such as run_shell_command, replace, grep_search) that Antigravity does not
-// recognize.
-func checkAgyLegacyAgents(_ string, home string, cfg config) checkResult {
+// recognize. Roles sync writes there for an enabled Gemini CLI are not legacy.
+func checkAgyLegacyAgents(repoRoot string, home string, cfg config) checkResult {
 	const name = "agy legacy agents"
 	if !isAgentDetected(cfg, agentAgy) {
 		return checkResult{name, checkStatusPass, agentAgy + " not detected, skipped"}
@@ -305,9 +305,22 @@ func checkAgyLegacyAgents(_ string, home string, cfg config) checkResult {
 		}
 		return checkResult{name, checkStatusWarn, fmt.Sprintf("read %s: %v", legacyDir, err)}
 	}
+	managed := map[string]bool{}
+	for _, agent := range cfg.Agents {
+		if agent.Name != agentGemini || !agent.Enabled || !isDetected(agent) {
+			continue
+		}
+		roles, err := expectedAgentRoles(repoRoot, agent)
+		if err != nil {
+			return checkResult{name, checkStatusWarn, fmt.Sprintf("read shared roles: %v", err)}
+		}
+		for _, role := range roles {
+			managed[role.Target] = true
+		}
+	}
 	var found []string
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") || managed[filepath.Join(legacyDir, entry.Name())] {
 			continue
 		}
 		found = append(found, strings.TrimSuffix(entry.Name(), ".md"))
