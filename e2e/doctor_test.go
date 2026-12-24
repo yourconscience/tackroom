@@ -232,7 +232,6 @@ func TestAuditGate(t *testing.T) {
 
 // Gemini CLI and Antigravity share ~/.gemini.
 func TestGeminiNextToAntigravity(t *testing.T) {
-	t.Skip("doctor calls the roles sync wrote there legacy; #374 fixes it and this line goes with it")
 	t.Parallel()
 	h := newHome(t, "gemini", "agy")
 	h.ok("setup", "--no-cron")

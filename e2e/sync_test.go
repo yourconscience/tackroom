@@ -466,7 +466,6 @@ func TestCronInstallsTheJob(t *testing.T) {
 }
 
 func TestRestoreRightAfterASync(t *testing.T) {
-	t.Skip("two backups in one second collide; #374 fixes it and this line goes with it")
 	t.Parallel()
 	h := newHome(t, "claude")
 	h.configure("claude", "")
