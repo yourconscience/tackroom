@@ -5,6 +5,7 @@
 //   plan       `sync --dry-run --json`, which writes and fetches nothing
 //   sync       `sync --plan-digest=...`, so only the plan shown applies
 //   cron       `cron run|pause|resume --host --source ID`
+//   cronJob    `cron add|edit|remove` for owned jobs declared in crons.jobs
 //   inventory  `config inventory` (skills, roles, MCP servers, hooks) and
 //              `skill sources --json` (pinned external sources)
 //   mcp        `config set mcp_servers/NAME/enabled BOOL`; a sync applies it
@@ -49,8 +50,15 @@ const collectedJobSchema = z.object({
   short_name: z.string().nullish(),
   state: z.string().nullish(),
   unit: z.string().nullish(),
+  owned: z.boolean().nullish(),
+  editable: z.boolean().nullish(),
+  edit_note: z.string().nullish(),
   schedule: z.string().nullish(),
   schedule_text: z.string().nullish(),
+  declared_schedule: z.string().nullish(),
+  declared_command: z.array(z.string()).nullish(),
+  effect: z.string().nullish(),
+  output: z.string().nullish(),
   last_run: z.string().nullish(),
   last_exit: z.number().nullish(),
   last_status: z.string().nullish(),
@@ -67,7 +75,14 @@ const jobSchema = z.object({
   id: z.string(),
   name: z.string(),
   health: z.string(),
+  owned: z.boolean(),
+  editable: z.boolean(),
+  editNote: z.string(),
   schedule: z.string(),
+  declaredSchedule: z.string(),
+  declaredCommand: z.array(z.string()),
+  effect: z.string(),
+  output: z.string(),
   lastRun: z.string(),
   result: z.string(),
   problems: z.array(z.string()),
@@ -165,6 +180,20 @@ export const rpcContract = defineRpcContract({
       .strict(),
     output: resultSchema,
   },
+  cronJob: {
+    input: z
+      .object({
+        action: z.enum(["add", "edit", "remove"]),
+        id: operand,
+        schedule: z.string().max(200).optional(),
+        command: z.array(z.string().max(1000)).max(64).optional(),
+        effect: z.string().max(500).optional(),
+        output: z.string().max(500).optional(),
+        local: z.boolean().optional(),
+      })
+      .strict(),
+    output: resultSchema,
+  },
   inventory: { input: z.null(), output: inventorySchema },
   mcp: {
     input: z.object({ name: operand, enabled: z.boolean() }).strict(),
@@ -225,7 +254,14 @@ function toJob(raw: z.infer<typeof collectedJobSchema>): Job {
     id: raw.id,
     name: raw.short_name || raw.id,
     health: raw.health,
+    owned: raw.owned === true,
+    editable: raw.editable === true,
+    editNote: raw.edit_note ?? "",
     schedule: raw.schedule_text || raw.schedule || "",
+    declaredSchedule: raw.declared_schedule ?? "",
+    declaredCommand: raw.declared_command ?? [],
+    effect: raw.effect ?? "",
+    output: raw.output ?? "",
     lastRun: raw.last_run ?? "",
     result:
       raw.last_exit != null ? `exit ${raw.last_exit}` : (raw.last_status ?? ""),
@@ -621,6 +657,40 @@ export default async function plugin(bb: BbPluginApi) {
         return ran.exitCode === 0
           ? { ok: true, message: "" }
           : { ok: false, message: lastLine(ran) };
+      } finally {
+        invalidate();
+      }
+    },
+
+    cronJob: async ({ action, id, schedule, command, effect, output, local }) => {
+      if (action !== "add" && !scanned.some((j) => j.id === id && j.editable)) {
+        return {
+          ok: false,
+          message: `${id} is not editable in the last scan. Refresh and try again.`,
+        };
+      }
+      const args = ["cron", action];
+      if (action === "add" && local) args.push("--local");
+      if (schedule !== undefined) args.push("--schedule", schedule);
+      if (command !== undefined && command.length > 0) {
+        args.push("--command", command[0]);
+        for (const a of command.slice(1)) args.push("--arg", a);
+      }
+      if (effect !== undefined) args.push("--effect", effect);
+      if (output !== undefined) args.push("--output", output);
+      args.push(id);
+      try {
+        const ran = await tackroom(args, 150_000);
+        return ran.exitCode === 0
+          ? { ok: true, message: "" }
+          : {
+              ok: false,
+              message: (
+                ran.stderr.trim() ||
+                ran.stdout.trim() ||
+                `exit ${ran.exitCode}`
+              ).slice(0, 500),
+            };
       } finally {
         invalidate();
       }

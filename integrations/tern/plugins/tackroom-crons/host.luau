@@ -351,6 +351,32 @@ local function job_by_key(state, id)
 	return nil
 end
 
+local function cron_remove(state, job)
+	if state.busy ~= "" then
+		return
+	end
+	state.busy = "delete:" .. key(job)
+	state.note = "Deleting " .. job_name(job) .. "…"
+	render(state)
+	run(argv_for(state, 2, { "cron", "remove", job.id }), ACTION_MS, function(res)
+		if not current(state) then
+			return
+		end
+		state.busy = ""
+		if res.status == 0 then
+			state.confirm_delete = nil
+			state.note = "Deleted " .. job_name(job)
+		else
+			local msg = why(res)
+			state.confirm_delete = { job = job, error = msg }
+			state.note = "Could not delete " .. job_name(job) .. ": " .. msg
+		end
+		load(state, "crons")
+		load(state, "dash")
+		render(state)
+	end)
+end
+
 local function cron_act(state, job, verb)
 	if state.busy ~= "" then
 		return
@@ -677,12 +703,15 @@ local function job_cols(show_host)
 		{ id = "run", head = "", align = "end" },
 		{ id = "pause", head = "", align = "end" },
 		{ id = "log", head = "", align = "end" },
+		{ id = "edit", head = "", align = "end" },
+		{ id = "delete", head = "", align = "end" },
 	}
 end
 
 -- One job as a table row: a status dot and name, the schedule (or host), how
 -- long ago it last ran (or `last`, when given), Run now / Pause (Resume when
--- off) for launchd jobs, and Log when it logs to a file.
+-- off) for launchd jobs, Log when it logs to a file, and Edit (Web) / Delete
+-- for owned jobs.
 local function job_row(state, j, show_host, last)
 	local h = j.health or "ok"
 	local when = show_host and host_name(j.host) or (j.schedule_text or j.schedule or "")
@@ -699,6 +728,8 @@ local function job_row(state, j, show_host, last)
 		"",
 		"",
 		"",
+		"",
+		"",
 	}
 	if j.source == "launchd" and j.unit then
 		if OFF[j.state] then
@@ -710,6 +741,10 @@ local function job_row(state, j, show_host, last)
 	end
 	if log_path(j.log) then
 		cells[6] = { button = { text = "Log", act = "log", variant = "quiet" } }
+	end
+	if j.editable == true then
+		cells[7] = { button = { text = "Edit", act = "edit_web", variant = "quiet" } }
+		cells[8] = { button = { text = "Delete", act = "delete_ask", variant = "quiet", disabled = held } }
 	end
 	local title = j.name or j.id
 	if type(j.problems) == "table" and #j.problems > 0 then
@@ -734,11 +769,51 @@ local function error_line(err)
 	return ui.text({ ui.span(err, "error") })
 end
 
+local function delete_confirm_view(state)
+	local c = state.confirm_delete
+	local j = c.job
+	local lines = {
+		ui.text({ ui.span("Removes this job from tackroom config and its unit from this machine.", "muted") }),
+	}
+	if j.declared_schedule and j.declared_schedule ~= "" then
+		table.insert(lines, ui.text({ ui.span(j.declared_schedule, "muted") }))
+	end
+	if type(j.declared_command) == "table" and #j.declared_command > 0 then
+		table.insert(lines, ui.text({ ui.span(table.concat(j.declared_command, " "), "muted") }))
+	end
+	local kids = { ui.lines(lines) }
+	if c.error then
+		table.insert(kids, error_line(c.error))
+	end
+	local busy = state.busy == ("delete:" .. key(j))
+	table.insert(kids, ui.row({
+		ui.button("Delete", {
+			key = "delete-apply",
+			variant = "danger",
+			size = "sm",
+			busy = busy,
+			disabled = state.busy ~= "" and not busy,
+			actions = { click = "delete_apply" },
+		}),
+		ui.button("Cancel", {
+			key = "delete-cancel",
+			variant = "quiet",
+			size = "sm",
+			disabled = busy,
+			actions = { click = "delete_cancel" },
+		}),
+	}))
+	return ui.section(section_head("Delete " .. job_name(j) .. "?", j.id, "error"), kids)
+end
+
 local function crons_view(state)
 	local d = state.crons.data
 	local kids = {}
 	if state.crons.error then
 		table.insert(kids, error_line(state.crons.error))
+	end
+	if state.confirm_delete then
+		table.insert(kids, delete_confirm_view(state))
 	end
 	if not d then
 		if not state.crons.error then
@@ -753,6 +828,9 @@ local function crons_view(state)
 	else
 		table.insert(kids, ui.text({ ui.span("No crons collected.", "muted") }))
 	end
+	table.insert(kids, ui.row({
+		ui.button("Add / Edit in Web", { key = "crons-web", variant = "quiet", size = "sm", actions = { click = "web" } }),
+	}))
 
 	-- As in the web view: a machine whose probe failed is one failure, and
 	-- every source that could not be read, this Mac's too, is its own.
@@ -1146,6 +1224,7 @@ local function define(id, first_tab)
 				hosts = { loading = false },
 				plan = nil,
 				fix = nil,
+				confirm_delete = nil,
 				busy = "",
 				note = "",
 				timer = nil,
@@ -1205,6 +1284,19 @@ local function define(id, first_tab)
 			elseif name == "fix_cancel" then
 				state.fix = nil
 				render(state)
+			elseif name == "delete_apply" and state.confirm_delete then
+				cron_remove(state, state.confirm_delete.job)
+			elseif name == "delete_cancel" then
+				state.confirm_delete = nil
+				render(state)
+			elseif name == "edit_web" then
+				open_web(state)
+			elseif name == "delete_ask" then
+				local job = job_by_key(state, ev.item)
+				if job and job.editable == true then
+					state.confirm_delete = { job = job, error = nil }
+					render(state)
+				end
 			elseif name == "run" or name == "pause" or name == "resume" or name == "log" then
 				local job = job_by_key(state, ev.item)
 				if job and name == "log" then

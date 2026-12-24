@@ -146,7 +146,7 @@ Both run `tackroom` from your `PATH`, show which harnesses are out of sync, list
 
 ### Claude Code
 
-`/tackroom` opens a pane with the sync status, health counts per host, the jobs that need attention and every job per host. A job opens into its details with Run now, Pause and Resume. The plugin takes two options in `/config`: `tackroom`, the program to run, and `config`, the full path of a config file other than the default.
+`/tackroom` opens a pane with the sync status, health counts per host, the jobs that need attention and every job per host. A job opens into its details with Run now, Pause, Resume, and Edit and Delete for owned jobs, plus Add cron in the Crons header. The plugin takes two options in `/config`: `tackroom`, the program to run, and `config`, the full path of a config file other than the default.
 
 With tackroom 2.6 or newer the pane also syncs and edits, as the [Herdr panel](terminals.md#herdr-panel) does. With an older tackroom the pane changes nothing but crons and says to update tackroom.
 
@@ -156,7 +156,7 @@ With tackroom 2.6 or newer the pane also syncs and edits, as the [Herdr panel](t
 
 ### Pi
 
-`/tackroom` lists the jobs with the sync status in the title; picking one shows its details and the same actions. Pi uses `tackroom` from the `PATH` and follows `$TACKROOM_HOME`.
+`/tackroom` lists the jobs with the sync status in the title, with Add cron at the top; picking a job shows its details with Run now, Pause, Resume, and Edit and Delete for owned jobs. Pi uses `tackroom` from the `PATH` and follows `$TACKROOM_HOME`.
 
 ## tackroom in bb
 

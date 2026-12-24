@@ -30,12 +30,26 @@ import { cn } from "@/lib/utils";
 
 type Verb = Job["verbs"][number];
 type Review = Plan & { error: string; isStale: boolean };
+type JobFormMode = "add" | "edit" | "remove";
+type JobFormState = {
+  mode: JobFormMode;
+  job: Job | null;
+  id: string;
+  schedule: string;
+  exe: string;
+  args: string[];
+  effect: string;
+  output: string;
+  local: boolean;
+  error: string;
+};
 type View = "now" | "crons" | "config" | "machines";
 type Action = {
   label: string;
   icon: string;
   onClick: () => void;
   primary?: boolean;
+  danger?: boolean;
   busyKey?: string;
 };
 type Problem = {
@@ -191,7 +205,7 @@ function Actions({ actions, busy }: { actions: Action[]; busy: string }) {
         <Button
           key={action.label}
           size="sm"
-          variant={action.primary ? "default" : "outline"}
+          variant={action.danger ? "destructive" : action.primary ? "default" : "outline"}
           disabled={busy !== ""}
           onClick={action.onClick}
         >
@@ -417,6 +431,202 @@ function ReviewCard({
   );
 }
 
+function JobFormCard({
+  form,
+  busy,
+  onChange,
+  onCancel,
+  onSubmit,
+}: {
+  form: JobFormState;
+  busy: string;
+  onChange: (next: JobFormState) => void;
+  onCancel: () => void;
+  onSubmit: () => void;
+}) {
+  const inputCls = cn(
+    "h-8 w-full rounded-lg border border-border bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+    TOUCH,
+  );
+  const title =
+    form.mode === "add"
+      ? "Add cron"
+      : form.mode === "edit"
+        ? `Edit ${form.job?.name ?? form.id}`
+        : `Delete ${form.job?.name ?? form.id}?`;
+  const submitLabel =
+    busy === "cronJob"
+      ? "Working…"
+      : form.mode === "add"
+        ? "Add cron"
+        : form.mode === "edit"
+          ? "Save"
+          : "Delete";
+
+  return (
+    <section className={cn(CARD, form.mode === "remove" ? "border-destructive/50" : "border-primary/50")}>
+      <h3 className="text-sm font-medium text-foreground">{title}</h3>
+      {form.mode === "remove" ? (
+        <div className="flex flex-col gap-1">
+          <Note>
+            This removes the job from your tackroom config and its unit from this machine. tackroom touches no other job.
+          </Note>
+          {form.job?.declaredSchedule ? <Note>{form.job.declaredSchedule}</Note> : null}
+          {form.job?.declaredCommand.length ? (
+            <p className="break-all font-mono text-xs text-muted-foreground">
+              {form.job.declaredCommand.join(" ")}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-2.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (busy === "") onSubmit();
+          }}
+        >
+          {form.mode === "add" ? (
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              <span>Name (lowercase id, e.g. nightly-backup)</span>
+              <input
+                type="text"
+                value={form.id}
+                onChange={(e) => onChange({ ...form, id: e.target.value, error: "" })}
+                placeholder="nightly-backup"
+                autoCapitalize="off"
+                autoComplete="off"
+                spellCheck={false}
+                className={inputCls}
+              />
+            </label>
+          ) : null}
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <span>Schedule (5-field cron, e.g. 0 9 * * 1-5)</span>
+            <input
+              type="text"
+              value={form.schedule}
+              onChange={(e) => onChange({ ...form, schedule: e.target.value, error: "" })}
+              placeholder="0 9 * * *"
+              autoCapitalize="off"
+              autoComplete="off"
+              spellCheck={false}
+              className={inputCls}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <span>Command (executable on PATH or full path)</span>
+            <input
+              type="text"
+              value={form.exe}
+              onChange={(e) => onChange({ ...form, exe: e.target.value, error: "" })}
+              placeholder="/Users/you/.local/bin/tool"
+              autoCapitalize="off"
+              autoComplete="off"
+              spellCheck={false}
+              className={inputCls}
+            />
+          </label>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Arguments (one per box)</span>
+            {form.args.map((arg, index) => (
+              <div key={index} className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={arg}
+                  aria-label={`Argument ${index + 1}`}
+                  onChange={(e) => {
+                    const next = [...form.args];
+                    next[index] = e.target.value;
+                    onChange({ ...form, args: next, error: "" });
+                  }}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={cn(inputCls, "min-w-0 flex-1")}
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 shrink-0 text-muted-foreground"
+                  aria-label={`Remove argument ${index + 1}`}
+                  onClick={() => {
+                    const next = form.args.filter((_, i) => i !== index);
+                    onChange({ ...form, args: next.length > 0 ? next : [""], error: "" });
+                  }}
+                >
+                  <Icon name="X" />
+                </Button>
+              </div>
+            ))}
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => onChange({ ...form, args: [...form.args, ""] })}
+              >
+                <Icon name="Plus" />
+                Add argument
+              </Button>
+            </div>
+          </div>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <span>Effect (optional)</span>
+            <input
+              type="text"
+              value={form.effect}
+              onChange={(e) => onChange({ ...form, effect: e.target.value, error: "" })}
+              placeholder="What this job updates"
+              className={inputCls}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <span>Output path or glob (optional)</span>
+            <input
+              type="text"
+              value={form.output}
+              onChange={(e) => onChange({ ...form, output: e.target.value, error: "" })}
+              placeholder="~/Workspace/knowledge/research/*.md"
+              autoCapitalize="off"
+              autoComplete="off"
+              spellCheck={false}
+              className={inputCls}
+            />
+          </label>
+          {form.mode === "add" ? (
+            <label className={cn("flex cursor-pointer items-center gap-2 text-xs text-foreground", TOUCH)}>
+              <input
+                type="checkbox"
+                checked={form.local}
+                onChange={(e) => onChange({ ...form, local: e.target.checked })}
+                className="size-4 accent-primary"
+              />
+              <span>This machine only (tackroom.local.yaml)</span>
+            </label>
+          ) : null}
+          <button type="submit" className="hidden" />
+        </form>
+      )}
+      {form.error ? <Note tone="fail">{form.error}</Note> : null}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="outline" disabled={busy !== ""} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          variant={form.mode === "remove" ? "destructive" : "default"}
+          disabled={busy !== ""}
+          onClick={onSubmit}
+        >
+          {submitLabel}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function ProblemRow({ problem, busy }: { problem: Problem; busy: string }) {
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0">
@@ -492,7 +702,10 @@ function JobRow({
     ["Result", job.result],
     ["Where", `${job.source} on ${hostName(job.host)}`],
     ["ID", job.id],
+    ["Schedule", job.declaredSchedule],
     ["Command", job.command],
+    ["Effect", job.effect],
+    ["Output", job.output],
     ["Log", job.log],
   ].filter(([, value]) => value);
 
@@ -565,8 +778,10 @@ function JobRow({
               ...extra,
             ]}
           />
-          {job.verbs.length === 0 ? (
-            <Note>Only launchd jobs can be run or paused from here.</Note>
+          {job.verbs.length === 0 && !job.editable ? (
+            <Note>{job.editNote || "Only launchd jobs can be run or paused from here."}</Note>
+          ) : !job.editable && job.editNote ? (
+            <Note>{job.editNote}</Note>
           ) : null}
         </div>
       ) : null}
@@ -674,6 +889,7 @@ export function TackroomTab() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [review, setReview] = useState<Review | null>(null);
+  const [jobForm, setJobForm] = useState<JobFormState | null>(null);
   const [view, setView] = useState<View>("now");
   const [openJob, setOpenJob] = useState("");
   const [inventory, setInventory] = useState<Inventory | null>(null);
@@ -802,6 +1018,101 @@ export function TackroomTab() {
     void load(true);
   };
 
+  const openJobForm = (mode: JobFormMode, job: Job | null = null) => {
+    const [exe = "", ...rest] = job?.declaredCommand ?? [];
+    setJobForm({
+      mode,
+      job,
+      id: job?.id ?? "",
+      schedule: job?.declaredSchedule ?? "",
+      exe,
+      args: rest.length > 0 ? rest : [""],
+      effect: job?.effect ?? "",
+      output: job?.output ?? "",
+      local: true,
+      error: "",
+    });
+    setView("crons");
+  };
+
+  const submitJobForm = async () => {
+    if (!jobForm) return;
+    const { mode, job } = jobForm;
+    const id = (mode === "add" ? jobForm.id : job?.id ?? "").trim();
+    if (!id) {
+      setJobForm({ ...jobForm, error: "Enter a job name." });
+      return;
+    }
+    const payload: {
+      action: JobFormMode;
+      id: string;
+      schedule?: string;
+      command?: string[];
+      effect?: string;
+      output?: string;
+      local?: boolean;
+    } = { action: mode, id };
+
+    if (mode === "add" || mode === "edit") {
+      const schedule = jobForm.schedule.trim();
+      const exe = jobForm.exe.trim();
+      const args = jobForm.args.filter((a) => a !== "");
+      const command = exe ? [exe, ...args] : [];
+      const effect = jobForm.effect.trim();
+      const output = jobForm.output.trim();
+      if (mode === "add") {
+        if (!schedule) {
+          setJobForm({ ...jobForm, error: "Enter a 5-field cron schedule." });
+          return;
+        }
+        if (!exe) {
+          setJobForm({ ...jobForm, error: "Enter a command." });
+          return;
+        }
+        payload.schedule = schedule;
+        payload.command = command;
+        if (effect) payload.effect = effect;
+        if (output) payload.output = output;
+        payload.local = jobForm.local;
+      } else if (job) {
+        if (schedule !== job.declaredSchedule) payload.schedule = schedule;
+        if (command.join("\n") !== job.declaredCommand.join("\n")) payload.command = command;
+        if (effect !== job.effect) payload.effect = effect;
+        if (output !== job.output) payload.output = output;
+        if (
+          payload.schedule === undefined &&
+          payload.command === undefined &&
+          payload.effect === undefined &&
+          payload.output === undefined
+        ) {
+          setJobForm({ ...jobForm, error: "Nothing to change." });
+          return;
+        }
+      }
+    }
+
+    setBusy("cronJob");
+    try {
+      const result = await rpc.call("cronJob", payload);
+      if (!result.ok) {
+        setJobForm((cur) => (cur ? { ...cur, error: result.message } : cur));
+      } else {
+        setJobForm(null);
+        const label = job?.name || id;
+        toast.success(
+          mode === "add" ? `Added ${label}` : mode === "edit" ? `Saved ${label}` : `Deleted ${label}`,
+        );
+      }
+      // Reload either way: a failed cron apply can still leave the config changed.
+      void load(true);
+    } catch (cause) {
+      setJobForm((cur) => (cur ? { ...cur, error: message(cause) } : cur));
+      void load(true);
+    } finally {
+      setBusy("");
+    }
+  };
+
   const act = async (job: Job, verb: Verb) => {
     const [, done] = VERB[verb];
     setBusy(`${verb}:${jobKey(job)}`);
@@ -916,6 +1227,12 @@ export function TackroomTab() {
   );
   const badJobs = jobs.filter((job) => job.health === "fail" || job.health === "warn");
   const jobActions = (job: Job): Action[] => [
+    ...(job.editable
+      ? [
+          { label: "Edit", icon: "Pencil", onClick: () => openJobForm("edit", job) },
+          { label: "Delete", icon: "Trash2", danger: true, onClick: () => openJobForm("remove", job) },
+        ]
+      : []),
     ...(job.host === "local" && job.log && data.hostId
       ? [{ label: "Open log", icon: "FileText", onClick: () => openLog(job) }]
       : []),
@@ -1109,34 +1426,56 @@ export function TackroomTab() {
       ) : null}
 
       {view === "crons" ? (
-        <Section
-          title="Crons"
-          count={jobs.length}
-          trailing={
-            badJobs.length > 0 ? (
-              <span className={cn("text-xs", TEXT_TONE[worst(badJobs.map((j) => j.health))])}>
-                {plural(badJobs.length, "needs", "need")} you
-              </span>
-            ) : undefined
-          }
-        >
-          {data.cronError ? <Note tone="fail">{data.cronError}</Note> : null}
-          {data.jobs !== null && jobs.length === 0 ? <Note>No crons found.</Note> : null}
-          <div className="flex flex-col">
-            {jobs.map((job) => (
-              <JobRow
-                key={jobKey(job)}
-                job={job}
-                open={openJob === jobKey(job)}
-                busy={busy}
-                now={now}
-                onToggle={() => setOpenJob(openJob === jobKey(job) ? "" : jobKey(job))}
-                onAct={(j, verb) => void act(j, verb)}
-                extra={jobActions(job)}
-              />
-            ))}
-          </div>
-        </Section>
+        <>
+          {jobForm ? (
+            <JobFormCard
+              form={jobForm}
+              busy={busy}
+              onChange={setJobForm}
+              onCancel={() => setJobForm(null)}
+              onSubmit={() => void submitJobForm()}
+            />
+          ) : null}
+          <Section
+            title="Crons"
+            count={jobs.length}
+            trailing={
+              <div className="flex items-center gap-2">
+                {badJobs.length > 0 ? (
+                  <span className={cn("text-xs", TEXT_TONE[worst(badJobs.map((j) => j.health))])}>
+                    {plural(badJobs.length, "needs", "need")} you
+                  </span>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== ""}
+                  onClick={() => openJobForm("add")}
+                >
+                  <Icon name="Plus" />
+                  Add cron
+                </Button>
+              </div>
+            }
+          >
+            {data.cronError ? <Note tone="fail">{data.cronError}</Note> : null}
+            {data.jobs !== null && jobs.length === 0 ? <Note>No crons found.</Note> : null}
+            <div className="flex flex-col">
+              {jobs.map((job) => (
+                <JobRow
+                  key={jobKey(job)}
+                  job={job}
+                  open={openJob === jobKey(job)}
+                  busy={busy}
+                  now={now}
+                  onToggle={() => setOpenJob(openJob === jobKey(job) ? "" : jobKey(job))}
+                  onAct={(j, verb) => void act(j, verb)}
+                  extra={jobActions(job)}
+                />
+              ))}
+            </div>
+          </Section>
+        </>
       ) : null}
 
       {view === "config" ? (

@@ -10,6 +10,7 @@ import type {
   Access,
   Harness,
   Job,
+  JobForm,
   Machine,
   Panel,
   Plan,
@@ -96,12 +97,13 @@ const EMPTY: Panel = {
   loading: [],
   failed: {},
   review: null,
+  jobForm: null,
 }
 
 // The tag changes with Panel's fields: a value an earlier version stored
 // outlives a reload and is read as EMPTY.
 const panel = atom({ plugin: 'tackroom', key: 'panel' } as const, EMPTY, {
-  shape: 'panel-2',
+  shape: 'panel-3',
 })
 
 const id = (job: Job) => `${job.host}/${job.source}/${job.id}`
@@ -206,6 +208,147 @@ const load = async ($: EngineInterface) => {
     next = { error: error instanceof Error ? error.message : String(error) }
   }
   await update($, panel, p => ({ ...p, ...next, isLoading: false }))
+}
+
+const openJobForm = (
+  $: EngineInterface,
+  mode: JobForm['mode'],
+  job: Job | null = null,
+) => {
+  const [exe = '', ...rest] = job?.declared_command ?? []
+
+  return update($, panel, p => ({
+    ...p,
+    jobForm: {
+      mode,
+      job,
+      id: job?.id ?? '',
+      schedule: job?.declared_schedule ?? '',
+      command: exe,
+      argsText: rest.join('\n'),
+      effect: job?.effect ?? '',
+      output: job?.output ?? '',
+      local: true,
+      error: '',
+    },
+  }))
+}
+
+const patchJobForm = ($: EngineInterface, patch: Partial<JobForm>) =>
+  update($, panel, p =>
+    p.jobForm ? { ...p, jobForm: { ...p.jobForm, ...patch, error: '' } } : p,
+  )
+
+const submitJobForm = async ($: EngineInterface) => {
+  const form = (await read($, panel)).jobForm
+  if (!form) return
+  const { mode, job } = form
+  const jobId = (mode === 'add' ? form.id : job?.id ?? '').trim()
+  if (!jobId) {
+    await update($, panel, p =>
+      p.jobForm ? { ...p, jobForm: { ...p.jobForm, error: 'Enter a job name.' } } : p,
+    )
+
+    return
+  }
+  const args: string[] = ['cron', mode]
+  if (mode === 'add' || mode === 'edit') {
+    const schedule = form.schedule.trim()
+    const exe = form.command.trim()
+    const cmdArgs = form.argsText === '' ? [] : form.argsText.split('\n').filter(s => s !== '')
+    const command = exe ? [exe, ...cmdArgs] : []
+    const effect = form.effect.trim()
+    const output = form.output.trim()
+    if (mode === 'add') {
+      if (!schedule || !exe) {
+        await update($, panel, p =>
+          p.jobForm
+            ? {
+                ...p,
+                jobForm: {
+                  ...p.jobForm,
+                  error: !schedule
+                    ? 'Enter a 5-field cron schedule.'
+                    : 'Enter a command.',
+                },
+              }
+            : p,
+        )
+
+        return
+      }
+      if (form.local) args.push('--local')
+      args.push('--schedule', schedule, '--command', exe)
+      for (const a of cmdArgs) args.push('--arg', a)
+      if (effect) args.push('--effect', effect)
+      if (output) args.push('--output', output)
+    } else if (job) {
+      let changed = false
+      if (schedule !== (job.declared_schedule ?? '')) {
+        args.push('--schedule', schedule)
+        changed = true
+      }
+      if (command.join('\n') !== (job.declared_command ?? []).join('\n')) {
+        if (!exe) {
+          await update($, panel, p =>
+            p.jobForm
+              ? { ...p, jobForm: { ...p.jobForm, error: 'Command cannot be empty.' } }
+              : p,
+          )
+
+          return
+        }
+        args.push('--command', exe)
+        for (const a of cmdArgs) args.push('--arg', a)
+        changed = true
+      }
+      if (effect !== (job.effect ?? '')) {
+        args.push('--effect', effect)
+        changed = true
+      }
+      if (output !== (job.output ?? '')) {
+        args.push('--output', output)
+        changed = true
+      }
+      if (!changed) {
+        await update($, panel, p =>
+          p.jobForm ? { ...p, jobForm: { ...p.jobForm, error: 'Nothing to change.' } } : p,
+        )
+
+        return
+      }
+    }
+  }
+  args.push(jobId)
+
+  await update($, panel, p => ({ ...p, busy: 'cronJob' }))
+  let error = ''
+  try {
+    const ran = await tackroom($, args, 150_000)
+    if (ran.exitCode !== 0)
+      error = (ran.stderr || ran.stdout || `exit ${ran.exitCode}`)
+        .trim()
+        .slice(0, 500)
+  } catch (caught) {
+    error = caught instanceof Error ? caught.message : String(caught)
+  }
+  await update($, panel, p => ({
+    ...p,
+    busy: '',
+    jobForm: error && p.jobForm ? { ...p.jobForm, error } : null,
+  }))
+  if (!error) {
+    const label = job?.short_name || jobId
+    $.ui.toast(
+      mode === 'add'
+        ? `Added ${label}`
+        : mode === 'edit'
+          ? `Saved ${label}`
+          : `Deleted ${label}`,
+    )
+  }
+  // Reload either way: a failed cron apply can still leave the config changed.
+  await load($)
 }
 
 const act = async ($: EngineInterface, job: Job, verb: string) => {
@@ -427,7 +570,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box, Button, Input, Text } = $.ui.resolve(e)
     const p = await read($, panel)
     const now = await $.clock.now()
     const hosts = [
@@ -478,6 +621,8 @@ export const register: Register = (on, options) => {
         ['Health', HEALTH[job.health] ?? job.health],
         ['ID', job.id],
         ['Command', job.command],
+        ['Effect', job.effect],
+        ['Output', job.output],
         ['Log', job.log],
         ['Schedule', job.declared_schedule || job.schedule],
         ['Last run', job.last_run],
@@ -503,8 +648,11 @@ export const register: Register = (on, options) => {
               {field[0]}: {field[1]}
             </Text>
           ))}
-          {verbs.length > 0 && (
-            <Box flexDirection="row" columnGap={1}>
+          {!job.editable && job.edit_note && (
+            <Text dimColor>{job.edit_note}</Text>
+          )}
+          {(verbs.length > 0 || job.editable) && (
+            <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
               {verbs.map((verb, i) => (
                 <Button
                   key={`${id(job)}:${verb[0]}`}
@@ -516,6 +664,28 @@ export const register: Register = (on, options) => {
                   }}
                 />
               ))}
+              {job.editable && (
+                <Button
+                  key={`${id(job)}:edit`}
+                  label="Edit"
+                  variant="secondary"
+                  dimColor={isBusy}
+                  onPress={() => {
+                    if (!isBusy) void openJobForm($, 'edit', job)
+                  }}
+                />
+              )}
+              {job.editable && (
+                <Button
+                  key={`${id(job)}:delete`}
+                  label="Delete"
+                  variant="secondary"
+                  dimColor={isBusy}
+                  onPress={() => {
+                    if (!isBusy) void openJobForm($, 'remove', job)
+                  }}
+                />
+              )}
             </Box>
           )}
         </Box>
@@ -955,6 +1125,161 @@ export const register: Register = (on, options) => {
       )
     }
 
+    const jobFormBox = (form: JobForm) => {
+      const title =
+        form.mode === 'add'
+          ? 'Add cron'
+          : form.mode === 'edit'
+            ? `Edit ${form.job?.short_name ?? form.id}`
+            : `Delete ${form.job?.short_name ?? form.id}?`
+      const submitLabel =
+        p.busy === 'cronJob'
+          ? 'Working…'
+          : form.mode === 'add'
+            ? 'Add cron'
+            : form.mode === 'edit'
+              ? 'Save'
+              : 'Delete'
+
+      return (
+        <Box
+          flexDirection="column"
+          borderStyle="round"
+          paddingX={1}
+          rowGap={1}
+        >
+          <Text bold>{title}</Text>
+          {form.mode === 'remove' ? (
+            <Box flexDirection="column">
+              <Text dimColor>
+                Removes this job from tackroom config and its unit from this
+                machine.
+              </Text>
+              {form.job?.declared_schedule && (
+                <Text dimColor>{form.job.declared_schedule}</Text>
+              )}
+              {form.job?.declared_command && (
+                <Text dimColor>{form.job.declared_command.join(' ')}</Text>
+              )}
+            </Box>
+          ) : (
+            <Box flexDirection="column" rowGap={0}>
+              {form.mode === 'add' && (
+                <Input
+                  key="cron-id"
+                  label="Name: "
+                  placeholder="nightly-backup"
+                  value={form.id}
+                  onInput={value => {
+                    void patchJobForm($, { id: value })
+                  }}
+                  onSubmit={value => {
+                    void patchJobForm($, { id: value })
+                  }}
+                />
+              )}
+              <Input
+                key="cron-schedule"
+                label="Schedule: "
+                placeholder="0 9 * * 1-5"
+                value={form.schedule}
+                onInput={value => {
+                  void patchJobForm($, { schedule: value })
+                }}
+                onSubmit={value => {
+                  void patchJobForm($, { schedule: value })
+                }}
+              />
+              <Input
+                key="cron-command"
+                label="Command: "
+                placeholder="/usr/bin/git"
+                value={form.command}
+                onInput={value => {
+                  void patchJobForm($, { command: value })
+                }}
+                onSubmit={value => {
+                  void patchJobForm($, { command: value })
+                }}
+              />
+              <Input
+                key="cron-args"
+                label="Args (1/line): "
+                placeholder="--flag"
+                value={form.argsText}
+                rows={2}
+                onInput={value => {
+                  void patchJobForm($, { argsText: value })
+                }}
+                onSubmit={value => {
+                  void patchJobForm($, { argsText: value })
+                }}
+              />
+              <Input
+                key="cron-effect"
+                label="Effect: "
+                placeholder="optional"
+                value={form.effect}
+                onInput={value => {
+                  void patchJobForm($, { effect: value })
+                }}
+                onSubmit={value => {
+                  void patchJobForm($, { effect: value })
+                }}
+              />
+              <Input
+                key="cron-output"
+                label="Output: "
+                placeholder="optional path/glob"
+                value={form.output}
+                onInput={value => {
+                  void patchJobForm($, { output: value })
+                }}
+                onSubmit={value => {
+                  void patchJobForm($, { output: value })
+                }}
+              />
+              {form.mode === 'add' && (
+                <Button
+                  key="cron-local"
+                  label={
+                    form.local
+                      ? 'Scope: local (tackroom.local.yaml)'
+                      : 'Scope: shared (tackroom.yaml)'
+                  }
+                  onPress={() => {
+                    void patchJobForm($, { local: !form.local })
+                  }}
+                />
+              )}
+            </Box>
+          )}
+          {form.error !== '' && <Text color="error">{form.error}</Text>}
+          <Box flexDirection="row" columnGap={1}>
+            <Button
+              key="cron-submit"
+              label={submitLabel}
+              variant="primary"
+              dimColor={isBusy}
+              onPress={() => {
+                if (!isBusy) void submitJobForm($)
+              }}
+            />
+            <Button
+              key="cron-cancel"
+              label="Cancel"
+              variant="secondary"
+              dimColor={isBusy}
+              onPress={() => {
+                if (!isBusy)
+                  void update($, panel, cur => ({ ...cur, jobForm: null }))
+              }}
+            />
+          </Box>
+        </Box>
+      )
+    }
+
     return (
       <Box flexDirection="column" rowGap={1}>
         {canEdit && p.plan ? (
@@ -999,7 +1324,16 @@ export const register: Register = (on, options) => {
               void load($)
             }}
           />
+          <Button
+            key="cron-add"
+            label="Add cron"
+            dimColor={isBusy}
+            onPress={() => {
+              if (!isBusy) void openJobForm($, 'add')
+            }}
+          />
         </Box>
+        {p.jobForm !== null && jobFormBox(p.jobForm)}
         {p.error !== '' && (
           <Text color="error">
             {p.collectedAt ? `Last collect failed: ${p.error}` : p.error}

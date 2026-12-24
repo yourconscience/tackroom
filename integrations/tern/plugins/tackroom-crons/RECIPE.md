@@ -48,4 +48,4 @@ Open with **Open tackroom** in the palette, or `Ctrl+Alt+C`. To change the key, 
 - Needs tackroom 3.3 or later for `dash --json` (Now); Sync needs `sync --plan-digest`, from 2.6; Web needs `view --json`, from 3.0. A tab whose command an older tackroom lacks says so.
 - Only launchd jobs have Run now, Pause and Resume; crontab, systemd timers and harness schedulers stay read-only, as in the web view.
 - A load probes every host over SSH; on a loaded machine a probe can hit tackroom's timeout and show an error until the next load.
-- Not in this block yet: adding, editing and deleting crons, turning MCP servers and hooks on and off, and failure alerts. Use the web view, the Herdr panel or the bb tab, or `tackroom cron add|edit|remove` and `tackroom config set`.
+- Not in this block yet: inline text forms for adding or editing crons (Tern's `tern.ui` has no text input widget, so Edit and Add open the web view; owned crons can be deleted inline with confirmation), turning MCP servers and hooks on and off, and failure alerts. Use the web view, the Herdr panel or the bb tab, or `tackroom cron add|edit|remove` and `tackroom config set`.
