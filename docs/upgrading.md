@@ -2,6 +2,14 @@
 
 What changed in each release since 2.0, newest first, with what to do on every machine that shares your config root, and how to move from dotagents. How to install a new release is in [Upgrade](setup.md#upgrade).
 
+## To 3.8
+
+Nothing to migrate.
+
+- New: Antigravity (`agy`) supports `settings:` targeting `~/.gemini/antigravity-cli/settings.json`, `PreInvocation` and `PostInvocation` lifecycle hooks, and `tackroom doctor` checks for legacy Gemini CLI roles in `~/.gemini/agents` and the 24 KB limit on `~/.gemini/GEMINI.md`. See [harnesses.md](harnesses.md#antigravity).
+- New: add, edit and delete owned crons directly from the BB, Claude Code, Pi and Tern integrations (Herdr and the web view already had them). See [plugins.md](plugins.md).
+- Fixed: false legacy-roles warnings when roles exist only under `~/.gemini/config/agents` and same-second backup path collisions.
+
 ## To 3.7
 
 Nothing to migrate.
