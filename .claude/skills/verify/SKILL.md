@@ -5,7 +5,7 @@ description: Check a change to the tackroom CLI by building it, running setup an
 
 # Verify tackroom
 
-Run everything from the repository root. Every `tackroom`, `claude` or `codex` command goes through `t`, which hides your real home and environment, so nothing touches your live setup.
+Run everything from the repository root. Every command that runs `tackroom` or an agent starts with `t`, also in the lists below. It hides your real home and environment, so nothing touches your live setup.
 
 The change is your uncommitted work or `git diff origin/main...HEAD`. If both are empty, check `git show HEAD`.
 
@@ -13,12 +13,12 @@ The change is your uncommitted work or `git diff origin/main...HEAD`. If both ar
 
 ```bash
 T="$(mktemp -d "${TMPDIR:-/tmp}/tackroom verify.XXXXXX")"   # the space is deliberate
-cat > "$T/env.sh" <<EOF
-T="$T"
-t() { env -i HOME="\$T" PATH="\$T:\$PATH" TERM=dumb USER="\$USER" TMPDIR="\${TMPDIR:-/tmp}" "\$@"; }
+printf 'T=%q\n' "$T" > "$T/env.sh"
+cat >> "$T/env.sh" <<'EOF'
+t() { env -i HOME="$T" PATH="$T:$PATH" TERM=dumb USER="$USER" TMPDIR="${TMPDIR:-/tmp}" "$@"; }
 EOF
 . "$T/env.sh"; echo ". '$T/env.sh'"   # if each command gets a new shell, start it with this line
-go build -o "$T/tackroom" ./cmd/tackroom
+go build -o "$T/tackroom" ./cmd/tackroom   # if this fails, stop: t would run an installed tackroom
 
 mkdir -p "$T/.claude/skills/hello"
 printf '{\n  "model": "opus"\n}\n' > "$T/.claude/settings.json"
@@ -42,20 +42,21 @@ t tackroom status --exit-code                     # exit 0
 t tackroom doctor                                 # exit 0; a warning alone exits 1
 t claude mcp list                                 # lists probe; ignore its health, cat is not an MCP server
 t codex mcp list                                  # lists probe
+ls -l "$T"/.claude/skills "$T"/.codex/skills       # hello links into $T/.agents/skills
 cat "$T/.claude/settings.json"                    # "model" is still there
 ```
 
-`agy mcp list` and `agy plugin list` do the same for Antigravity. If an agent is not installed or has no command for a surface, read the file tackroom wrote and say so. For a hook, plugin or settings change, add one to `$T/.agents/tackroom.yaml` and check it the same way; the YAML is in `docs/hooks.md`, `docs/plugins.md` and `docs/setup.md`.
+For Antigravity, use `t agy mcp list` and `t agy plugin list`. Setup leaves out an agent that is not installed: report that check as skipped. If an installed agent has no command for a surface, read the file tackroom wrote and say so. For a hook, plugin or settings change, add one to `$T/.agents/tackroom.yaml` and check it the same way; the YAML is in `docs/hooks.md`, `docs/plugins.md` and `docs/setup.md`.
 
 ## 3. Try to break it
 
-Go after what your change touches, then run these:
+Go after what your change touches, then run these. Copy a file before you damage it and put it back after the check, or the next one fails for the wrong reason.
 
-- **A user's own file in the way.** Replace the link `$T/.claude/skills/hello` with a real folder holding different text. `sync` exits 1 and leaves it alone. `sync --replace-conflicts` backs it up and links. `restore latest` brings the text back. Wait a second, then run `sync --replace-conflicts` again so the later checks start clean.
-- **A native config that does not parse.** Write `{ "model": ` to `$T/.claude/settings.json`. `sync` exits 1, leaves that file as it is and still syncs codex.
-- **A broken `tackroom.yaml`.** `sync` and `config validate` exit 1 and name the line; nothing is written.
-- **The same command twice.** The second `sync` reports `changes  none`.
-- **Something removed.** `tackroom mcp remove probe`, then `sync`: only that entry goes, the user's own keys stay. A hook goes when you set `enabled: false` and sync; deleting its entry first leaves it behind as unmanaged.
+- **A user's own file in the way.** Replace the link `$T/.claude/skills/hello` with a real folder holding different text. `t tackroom sync` exits 1 and leaves it alone. `t tackroom sync --replace-conflicts` backs it up and links. `t tackroom restore latest` brings the text back. Force the sync once more so the later checks start clean.
+- **A native config that does not parse.** Write `{ "model": ` to `$T/.claude/settings.json`. `t tackroom sync` exits 1, leaves that file as it is and still syncs codex.
+- **A broken `tackroom.yaml`.** `t tackroom sync` and `t tackroom config validate` exit 1 and name the line; nothing is written.
+- **The same command twice.** The second `t tackroom sync` reports `changes  none`.
+- **Something removed.** `t tackroom mcp remove probe`, then `t tackroom sync`: only that entry goes, the user's own keys stay. A hook goes when you set `enabled: false` and sync; deleting its entry first leaves it behind as unmanaged.
 
 For a change to the web view, run `t tackroom view --foreground --no-open --addr 127.0.0.1:18765`, open the URL it prints and use the part you changed. Stop it when done.
 
