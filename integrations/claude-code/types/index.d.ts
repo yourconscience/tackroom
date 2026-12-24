@@ -7,7 +7,13 @@ export type Job = {
   id: string
   unit?: string
   state?: string
+  owned?: boolean
+  editable?: boolean
+  edit_note?: string
   command?: string
+  declared_command?: string[]
+  effect?: string
+  output?: string
   log?: string
   schedule?: string
   declared_schedule?: string
@@ -94,6 +100,19 @@ export type Review = {
   isStale: boolean
 }
 
+export type JobForm = {
+  mode: 'add' | 'edit' | 'remove'
+  job: Job | null
+  id: string
+  schedule: string
+  command: string
+  argsText: string
+  effect: string
+  output: string
+  local: boolean
+  error: string
+}
+
 export type Panel = {
   jobs: Job[]
   access: Access[]
@@ -104,7 +123,7 @@ export type Panel = {
   error: string
   isLoading: boolean
   // What runs now: a job's action as `host/source/id`, an edit as
-  // `cfg:<path>`, or `sync`.
+  // `cfg:<path>`, `cronJob`, or `sync`.
   busy: string
   // The rows and sections that are open: jobs as `host/source/id`.
   open: string[]
@@ -117,6 +136,8 @@ export type Panel = {
   failed: Record<string, string>
   // The plan Sync shows; null while it is not shown.
   review: Review | null
+  // The cron add/edit/remove form; null while closed.
+  jobForm: JobForm | null
 }
 
 declare module 'claude-code' {
