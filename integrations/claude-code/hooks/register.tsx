@@ -255,10 +255,7 @@ const submitJobForm = async ($: EngineInterface) => {
   if (mode === 'add' || mode === 'edit') {
     const schedule = form.schedule.trim()
     const exe = form.command.trim()
-    const cmdArgs = form.argsText
-      .split('\n')
-      .map(s => s.trim())
-      .filter(Boolean)
+    const cmdArgs = form.argsText === '' ? [] : form.argsText.split('\n').filter(s => s !== '')
     const command = exe ? [exe, ...cmdArgs] : []
     const effect = form.effect.trim()
     const output = form.output.trim()
@@ -349,8 +346,9 @@ const submitJobForm = async ($: EngineInterface) => {
           ? `Saved ${label}`
           : `Deleted ${label}`,
     )
-    await load($)
   }
+  // Reload either way: a failed cron apply can still leave the config changed.
+  await load($)
 }
 
 const act = async ($: EngineInterface, job: Job, verb: string) => {

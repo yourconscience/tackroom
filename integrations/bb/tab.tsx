@@ -1096,16 +1096,18 @@ export function TackroomTab() {
       const result = await rpc.call("cronJob", payload);
       if (!result.ok) {
         setJobForm((cur) => (cur ? { ...cur, error: result.message } : cur));
-        return;
+      } else {
+        setJobForm(null);
+        const label = job?.name || id;
+        toast.success(
+          mode === "add" ? `Added ${label}` : mode === "edit" ? `Saved ${label}` : `Deleted ${label}`,
+        );
       }
-      setJobForm(null);
-      const label = job?.name || id;
-      toast.success(
-        mode === "add" ? `Added ${label}` : mode === "edit" ? `Saved ${label}` : `Deleted ${label}`,
-      );
+      // Reload either way: a failed cron apply can still leave the config changed.
       void load(true);
     } catch (cause) {
       setJobForm((cur) => (cur ? { ...cur, error: message(cause) } : cur));
+      void load(true);
     } finally {
       setBusy("");
     }

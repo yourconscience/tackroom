@@ -359,18 +359,20 @@ local function cron_remove(state, job)
 	state.note = "Deleting " .. job_name(job) .. "…"
 	render(state)
 	run(argv_for(state, 2, { "cron", "remove", job.id }), ACTION_MS, function(res)
+		if not current(state) then
+			return
+		end
 		state.busy = ""
-		if res.ok then
+		if res.status == 0 then
 			state.confirm_delete = nil
 			state.note = "Deleted " .. job_name(job)
-			load(state, "crons")
-			load(state, "dash")
 		else
-			local msg = first_line(res.stderr) ~= "" and first_line(res.stderr)
-				or (first_line(res.stdout) ~= "" and first_line(res.stdout) or "could not delete")
+			local msg = why(res)
 			state.confirm_delete = { job = job, error = msg }
 			state.note = "Could not delete " .. job_name(job) .. ": " .. msg
 		end
+		load(state, "crons")
+		load(state, "dash")
 		render(state)
 	end)
 end

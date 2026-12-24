@@ -54,7 +54,7 @@ function ago(iso: string | undefined) {
   return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`;
 }
 
-// Splits a command line into argv, respecting single and double quotes.
+// Splits a command line into argv, respecting quotes and backslash escapes.
 function splitArgs(line: string): string[] {
   const out: string[] = [];
   let cur = "";
@@ -64,11 +64,16 @@ function splitArgs(line: string): string[] {
     const ch = line[i];
     if (quote) {
       if (ch === quote) quote = "";
-      else if (quote === '"' && ch === "\\" && i + 1 < line.length) cur += line[++i];
-      else cur += ch;
+      else if (quote === '"' && ch === "\\" && i + 1 < line.length) {
+        const next = line[++i];
+        cur += next === "n" ? "\n" : next === "t" ? "\t" : next === "r" ? "\r" : next;
+      } else cur += ch;
       inToken = true;
     } else if (ch === "'" || ch === '"') {
       quote = ch;
+      inToken = true;
+    } else if (ch === "\\" && i + 1 < line.length) {
+      cur += line[++i];
       inToken = true;
     } else if (/\s/.test(ch)) {
       if (inToken) {
@@ -131,12 +136,9 @@ export default function (pi: ExtensionAPI) {
     args.push(id);
 
     const ran = await pi.exec("tackroom", args, { timeout: 150_000 });
-    if (ran.code === 0) {
-      ctx.ui.notify(`Added ${id}`, "info");
-      return true;
-    }
-    ctx.ui.notify(`Could not add ${id}: ${lastLine(ran)}`, "error");
-    return false;
+    if (ran.code === 0) ctx.ui.notify(`Added ${id}`, "info");
+    else ctx.ui.notify(`Could not add ${id}: ${lastLine(ran)}`, "error");
+    return true;
   }
 
   async function editCron(ctx: ExtensionCommandContext, job: Job): Promise<boolean> {
@@ -174,12 +176,9 @@ export default function (pi: ExtensionAPI) {
     args.push(job.id);
 
     const ran = await pi.exec("tackroom", args, { timeout: 150_000 });
-    if (ran.code === 0) {
-      ctx.ui.notify(`Saved ${job.short_name}`, "info");
-      return true;
-    }
-    ctx.ui.notify(`Could not edit ${job.short_name}: ${lastLine(ran)}`, "error");
-    return false;
+    if (ran.code === 0) ctx.ui.notify(`Saved ${job.short_name}`, "info");
+    else ctx.ui.notify(`Could not edit ${job.short_name}: ${lastLine(ran)}`, "error");
+    return true;
   }
 
   async function deleteCron(ctx: ExtensionCommandContext, job: Job): Promise<boolean> {
@@ -189,12 +188,9 @@ export default function (pi: ExtensionAPI) {
     );
     if (!ok) return false;
     const ran = await pi.exec("tackroom", ["cron", "remove", job.id], { timeout: 150_000 });
-    if (ran.code === 0) {
-      ctx.ui.notify(`Deleted ${job.short_name}`, "info");
-      return true;
-    }
-    ctx.ui.notify(`Could not delete ${job.short_name}: ${lastLine(ran)}`, "error");
-    return false;
+    if (ran.code === 0) ctx.ui.notify(`Deleted ${job.short_name}`, "info");
+    else ctx.ui.notify(`Could not delete ${job.short_name}: ${lastLine(ran)}`, "error");
+    return true;
   }
 
   pi.registerCommand("tackroom", {
