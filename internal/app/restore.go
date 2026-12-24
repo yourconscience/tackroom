@@ -65,10 +65,7 @@ func restoreBackup(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	safety := newConflictBackupDir(home)
-	for n, base := 2, safety; filepath.Base(safety) == id || pathExists(safety); n++ {
-		safety = fmt.Sprintf("%s-%d", base, n) // two backups in one second
-	}
+	safety := freeConflictBackupDir(home)
 	restored := 0
 	for _, item := range items {
 		same, err := restoreTargetMatches(item)
