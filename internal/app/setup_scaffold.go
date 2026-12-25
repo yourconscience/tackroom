@@ -161,6 +161,7 @@ func writeSetupConfig(configPath string, cfg config, home string) error {
 var setupHarnesses = []string{
 	agentClaudeCode, agentCodex, agentDroid, agentOMP, agentOpenCode, agentPi, agentQwenCode, agentCursor,
 	agentDevin, agentGemini, agentCopilot, agentGrok, agentDSH, agentAgy, agentKimi,
+	agentOuroboros,
 }
 
 func defaultAgentConfigs() []agentConfig {

@@ -112,6 +112,12 @@ var defaultHarnessPaths = map[string]harnessPaths{
 		Dir: "~/.kimi-code", DirEnv: "KIMI_CODE_HOME", FollowEnv: "KIMI_CODE_HOME", Detect: "kimi",
 		Skills: "skills", Roles: "agents", MCP: "mcp.json", Hooks: "config.toml",
 	},
+	// The app has no executable on PATH and keeps one settings document; its
+	// skills come from the folder that document names.
+	agentOuroboros: {
+		Dir: "~/Ouroboros", DirEnv: "OUROBOROS_APP_ROOT", FollowEnv: "OUROBOROS_APP_ROOT",
+		Skills: tackroomSkillsPathValue, MCP: "data/settings.json",
+	},
 	// ampSettingsPath picks between this settings.json, settings.jsonc and a
 	// .amp folder in the config root.
 	agentAmp: {
