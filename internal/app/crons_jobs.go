@@ -300,6 +300,8 @@ func annotateCronEditable(jobs []cronJob, manifest cronsManifest) {
 			job.EditNote = "Declared in crons.jobs as a note, not as a job tackroom owns. Edit it by hand."
 		case job.State != "missing" && !job.Owned:
 			job.EditNote = "tackroom changes only the jobs it installs from crons.jobs (dev.tackroom.<id>). This one lives outside it; change it where it lives."
+		case builtinCronIDs[job.ID]:
+			job.EditNote = "Built-in tackroom job. Change its interval with tackroom cron --interval."
 		case job.State != "missing" && job.Host != "local":
 			job.EditNote = fmt.Sprintf("This job runs on %s. Edit tackroom.yaml and let that machine run cron apply.", job.Host)
 		case !declared:
