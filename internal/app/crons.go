@@ -1188,6 +1188,7 @@ func (p *probeData) claudeDesktop() ([]cronJob, cronAccess) {
 			ScheduledTasks []struct {
 				ID             string `json:"id"`
 				CronExpression string `json:"cronExpression"`
+				FireAt         int64  `json:"fireAt"`
 				Enabled        bool   `json:"enabled"`
 				FilePath       string `json:"filePath"`
 				LastRunAt      string `json:"lastRunAt"`
@@ -1197,10 +1198,25 @@ func (p *probeData) claudeDesktop() ([]cronJob, cronAccess) {
 			unreadable = append(unreadable, firstLine(s.Body))
 			continue
 		}
+		now := time.Unix(p.now, 0)
 		for _, t := range doc.ScheduledTasks {
 			seen[t.ID] = true
+			schedule := t.CronExpression
+			if schedule == "" && t.FireAt > 0 {
+				fireAt := time.UnixMilli(t.FireAt)
+				// One-time tasks stay in scheduled-tasks.json forever after they
+				// finish or expire. Drop completed ones and anything more than a
+				// day past its fire time so Crons shows only active or recent work.
+				if (!t.Enabled && t.LastRunAt != "") || now.Sub(fireAt) > 24*time.Hour {
+					continue
+				}
+				if loc, ok := jobLocation(p.tz); ok {
+					fireAt = fireAt.In(loc)
+				}
+				schedule = "Once " + fireAt.Format("2006-01-02 15:04")
+			}
 			job := p.newJob("claude-desktop", t.ID)
-			job.Schedule, job.Command, job.LastRun = t.CronExpression, t.FilePath, t.LastRunAt
+			job.Schedule, job.Command, job.LastRun = schedule, t.FilePath, t.LastRunAt
 			n := runs[t.ID]
 			job.Runs = &n
 			if !t.Enabled {
@@ -1213,7 +1229,7 @@ func (p *probeData) claudeDesktop() ([]cronJob, cronAccess) {
 			} else if t.FilePath != "" {
 				job.Problems = append(job.Problems, "task file not found: "+t.FilePath)
 			}
-			missedRuns(&job, time.Unix(p.now, 0))
+			missedRuns(&job, now)
 			jobs = append(jobs, job)
 		}
 	}
