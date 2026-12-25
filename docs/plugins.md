@@ -137,7 +137,7 @@ The sync status and scheduled jobs from [Crons](crons.md) are also available ins
 
 ```bash
 claude plugin install tackroom --marketplace yourconscience/tackroom
-pi install git:github.com/yourconscience/tackroom@v3.8.0
+pi install git:github.com/yourconscience/tackroom@v3.8.1
 ```
 
 On a Pi entry with a `packages` list in `tackroom.yaml`, add the `git:` line to that list instead of running `pi install`, because `sync` writes the list as a whole ([harnesses.md](harnesses.md#pi)).
