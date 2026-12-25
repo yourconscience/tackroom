@@ -41,11 +41,11 @@ New starter content requires an explicit product decision and an inventory test 
 
 - Go version and module layout are declared by `go.mod`.
 - Install the development CLI with `go install ./cmd/tackroom`.
-- Use focused package tests while iterating; run `go test ./...` before submission.
+- `go test ./e2e` runs the checks: they build the CLI, run it in a temporary home and look at the files, output and exit codes it leaves, and at what Claude Code, Codex, Gemini CLI and OpenCode list where they are installed. Use `-run` while iterating; run `go test ./...` before submission.
+- `go test ./e2e -update` rewrites `e2e/testdata`, which holds everything a setup writes for each harness. Review that diff like code.
 - Keep tests isolated with temporary homes and paths. Tests must never mutate live harness configuration.
 - Prefer surgical changes and existing adapters over parallel implementations.
-- Do not add new unit tests. When a change breaks an existing unit test, delete that test instead of updating it.
-- TODO: replace the unit tests with end-to-end checks that `tackroom setup` and `tackroom sync` install correctly for selected harness setups in a temporary home.
+- Do not add new unit tests. Cover a change in behavior with a check in `e2e`. The two unit tests left in `internal/app` say why no check can replace them.
 
 # Documentation
 

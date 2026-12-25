@@ -53,14 +53,6 @@ func repoName(url string) string {
 	return strings.TrimSpace(u)
 }
 
-// syncExternalRepos checks out every source at its lock pin, records pins for
-// newly configured sources, and refreshes materialized copies before harness
-// reconciliation can observe them.
-func syncExternalRepos(sources []externalSkillSource, home string, repoRoot string) error {
-	_, err := syncExternalReposGated(sources, home, repoRoot, nil)
-	return err
-}
-
 // syncExternalReposGated is syncExternalRepos plus the sync-time gate: when
 // gate is non-nil, a source whose pin is new and that has an unaccepted
 // CRITICAL finding (or is in cooldown) is skipped and returned.

@@ -1,0 +1,70 @@
+=== ~/.config/amp/AGENTS.md
+-> $HOME/.agents/AGENTS.md
+
+=== ~/.config/amp/settings.jsonc
+{
+  "amp.mcpServers": {
+    "local": {
+      "args": [
+        "--port",
+        "9999"
+      ],
+      "command": "local-mcp",
+      "env": {
+        "API_TOKEN": "${API_TOKEN}",
+        "MODE": "fast"
+      }
+    },
+    "mine": {
+      "args": [],
+      "command": "mine-mcp"
+    }
+  },
+  "amp.skills.path": "~/team-skills:~/.agents/skills",
+  "amp.url": "http://localhost:8317"
+}
+
+=== tackroom status --json
+{
+  "config_root": "$HOME/.agents",
+  "synced": true,
+  "repo_link": "synced",
+  "agents": [
+    {
+      "name": "amp",
+      "detected": true,
+      "synced": true,
+      "skills": {
+        "managed": [
+          "sample"
+        ],
+        "missing": [],
+        "drifted": []
+      },
+      "mcp": {
+        "managed": [
+          "local",
+          "mine"
+        ],
+        "missing": [],
+        "drifted": []
+      },
+      "roles": {
+        "managed": [],
+        "missing": [],
+        "drifted": []
+      },
+      "hooks": {
+        "managed": [],
+        "missing": [],
+        "drifted": []
+      },
+      "root_instructions": {
+        "path": "$HOME/.config/amp/AGENTS.md",
+        "state": "synced"
+      },
+      "conflicts": []
+    }
+  ],
+  "skipped": []
+}
