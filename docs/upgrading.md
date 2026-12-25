@@ -2,6 +2,13 @@
 
 What changed in each release since 2.0, newest first, with what to do on every machine that shares your config root, and how to move from dotagents. How to install a new release is in [Upgrade](setup.md#upgrade).
 
+## To 3.8.1
+
+Nothing to migrate.
+
+- Fixed: `tackroom cron` hides completed or expired (>24h past `fireAt`) one-time `claude-desktop` scheduled tasks instead of keeping them in the Crons list forever, and formats active or recent one-time tasks as `Once YYYY-MM-DD HH:MM`.
+- Fixed: built-in `tackroom-pull` and `tackroom-deps` jobs now explain how to change their interval with `tackroom cron --interval` instead of claiming they are missing from `crons.jobs`.
+
 ## To 3.8
 
 Nothing to migrate.
