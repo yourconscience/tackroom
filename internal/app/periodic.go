@@ -19,12 +19,6 @@ import (
 
 const periodicSyncID = "tackroom-pull"
 
-// Replaced in tests, so no test installs into or reads the real scheduler.
-var (
-	installPeriodicSync = runCron
-	readPeriodicSync    = scanPeriodicSync
-)
-
 func setupPlannedActions(opts runOptions) []string {
 	if opts.NoCron {
 		return nil
@@ -118,7 +112,7 @@ func periodicSyncMessage(job *cronJob, enabled bool) string {
 }
 
 func checkPeriodicSync(repoRoot, home string, cfg config) checkResult {
-	job, ok := readPeriodicSync()
+	job, ok := scanPeriodicSync()
 	var problems []string
 	if ok {
 		if msg := periodicSyncMessage(job, periodicSyncEnabled(cfg)); msg != "" {
@@ -144,7 +138,7 @@ func checkPeriodicSync(repoRoot, home string, cfg config) checkResult {
 // last pull failure.
 func periodicSyncProblems(repoRoot, home string, cfg config) []string {
 	var problems []string
-	if job, ok := readPeriodicSync(); ok {
+	if job, ok := scanPeriodicSync(); ok {
 		if msg := periodicSyncMessage(job, periodicSyncEnabled(cfg)); msg != "" {
 			problems = append(problems, msg)
 		}

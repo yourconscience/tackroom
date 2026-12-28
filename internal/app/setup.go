@@ -311,10 +311,10 @@ func setupPeriodicSync(opts runOptions, configPath, repoRoot, home string, summa
 	// job is left alone, so a chosen --interval survives.
 	// A job an earlier npx, pnpm dlx or bunx run left behind runs a copy
 	// that its cache can drop, so it does not count as installed.
-	if job, _ := readPeriodicSync(); job != nil && !packageRunnerCopy(job.Command) {
+	if job, _ := scanPeriodicSync(); job != nil && !packageRunnerCopy(job.Command) {
 		return "Periodic sync (tackroom pull) was already installed", false
 	}
-	if err := installPeriodicSync(cronOptions{runOptions: opts}); err != nil {
+	if err := runCron(cronOptions{runOptions: opts}); err != nil {
 		if errors.Is(err, errTemporaryCopy) {
 			return "Periodic sync was skipped: " + err.Error(), false
 		}

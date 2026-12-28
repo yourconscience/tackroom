@@ -1,0 +1,63 @@
+=== ~/.dsh/AGENTS.md
+-> $HOME/.agents/AGENTS.md
+
+=== ~/.dsh/cordis.patch.yml
+# my notes
+- remove: something
+- insert:
+    - id: tackroom-mcp-local
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: local
+        transport: stdio
+        command: local-mcp
+        args:
+          - --port
+          - "9999"
+        env:
+          API_TOKEN: ${API_TOKEN}
+          MODE: fast
+
+=== tackroom status --json
+{
+  "config_root": "$HOME/.agents",
+  "synced": true,
+  "repo_link": "synced",
+  "agents": [
+    {
+      "name": "dsh",
+      "detected": true,
+      "synced": true,
+      "skills": {
+        "managed": [
+          "sample"
+        ],
+        "missing": [],
+        "drifted": []
+      },
+      "mcp": {
+        "managed": [
+          "local"
+        ],
+        "missing": [],
+        "drifted": []
+      },
+      "roles": {
+        "managed": [],
+        "missing": [],
+        "drifted": []
+      },
+      "hooks": {
+        "managed": [],
+        "missing": [],
+        "drifted": []
+      },
+      "root_instructions": {
+        "path": "$HOME/.dsh/AGENTS.md",
+        "state": "synced"
+      },
+      "conflicts": []
+    }
+  ],
+  "skipped": []
+}

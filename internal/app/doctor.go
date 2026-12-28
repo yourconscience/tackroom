@@ -290,29 +290,6 @@ func isAgentDetected(cfg config, name string) bool {
 	return false
 }
 
-func collectDirectSkillNames(root string) (map[string]string, error) {
-	names := make(map[string]string)
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil, err
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		skillMD := filepath.Join(root, entry.Name(), "SKILL.md")
-		if !hasFile(skillMD) {
-			continue
-		}
-		fm, err := parseSkillFrontmatter(skillMD)
-		if err != nil || strings.TrimSpace(fm.Name) == "" {
-			continue
-		}
-		names[fm.Name] = filepath.Join(entry.Name(), "SKILL.md")
-	}
-	return names, nil
-}
-
 type agnixSummary struct {
 	Errors   int `json:"errors"`
 	Warnings int `json:"warnings"`

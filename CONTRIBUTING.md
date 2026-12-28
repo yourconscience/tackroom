@@ -18,11 +18,11 @@ A harness adapter must match what the harness really supports, so link its docs 
 - Make one change per PR.
 - Describe it briefly in your own words: what broke, what changed, how you checked it. Long generated descriptions may be ignored.
 - Keep commit messages to one short line, with no bot trailers.
-- Don't add new unit tests. Put what you checked in the PR instead.
+- Don't add new unit tests. If your change alters what tackroom does, add or change a check in `e2e/`, and put what you checked in the PR.
 
 ## Check it on the real thing
 
-Run `go test ./...` and `go vet ./...`. CI also runs lint, skill frontmatter and packaging checks; `.github/workflows/ci.yml` lists them. If your change affects what tackroom writes, that isn't enough: run it in a temporary home and load the result in the harness itself. A file that parses can still stop a harness from starting.
+Run `go test ./...` and `go vet ./...`. The checks in `e2e/` run the built CLI in temporary homes. CI also runs lint, skill frontmatter and packaging checks; `.github/workflows/ci.yml` lists them. If your change affects what tackroom writes, that isn't enough: run it in a temporary home and load the result in the harness itself. A file that parses can still stop a harness from starting.
 
 ```bash
 TMP_HOME="$(mktemp -d)"
