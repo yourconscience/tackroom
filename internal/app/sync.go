@@ -461,6 +461,7 @@ func runSyncDryRun(opts runOptions) error {
 	}
 	gate := gateOptionsFor(opts)
 	gate.dry = newDryGateNotes()
+	gate.resolve = false
 	sources := cfg.ExternalSkills
 	gated := gateExternalSources(sources, home, &lock, gate)
 	if cfg.ExternalSkills, err = heldSources(sources, gated, repoRoot, home); err != nil {

@@ -539,7 +539,7 @@ function cooldownLine(row) {
   const source = ref ? (ref[1] === 'git' ? (/([^/:]+\/[^/]+?)(?:\.git)?$/.exec(ref[2])?.[1] ?? ref[2]) : ref[2])
     : row.source ? row.source.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '') : row.name;
   const version = ref ? (ref[1] === 'git' ? ref[3].slice(0, 7) : ref[3]) : (row.commit || '').slice(0, 7);
-  const published = Date.parse(/ published (\S+)/.exec(row.reason || '')?.[1]);
+  const published = Date.parse(/ (?:published|first seen) (\S+)/.exec(row.reason || '')?.[1]);
   const left = Math.max(0, Math.ceil((until - Date.now()) / 3600000));
   const of = published && until > published ? ` of ${Math.round((until - published) / 3600000)}h` : '';
   return `${source}${version ? `@${version}` : ''} · ${left}h left${of}`;

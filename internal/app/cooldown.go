@@ -1,10 +1,10 @@
 package app
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -63,6 +63,9 @@ type gateOptions struct {
 	// dry is set by sync --dry-run to collect what the run cannot decide
 	// without a registry lookup, and what --allow-fresh would let through.
 	dry *dryGateNotes
+	// resolve lets the gate ask GitHub when an undecided source commit was
+	// pushed. status, doctor and a dry run leave it false and stay offline.
+	resolve bool
 }
 
 // dryGateNotes maps item to lock ref for the two cases a dry run reports apart
@@ -150,7 +153,7 @@ func addAllowFreshFlags(fs *flag.FlagSet, opts *runOptions) {
 }
 
 func gateOptionsFor(opts runOptions) gateOptions {
-	g := gateOptions{now: timeNow(), allowAll: opts.AllowFreshAll, reason: opts.AllowFreshReason, allowItems: map[string]bool{}, matched: map[string]bool{}}
+	g := gateOptions{now: timeNow(), resolve: true, allowAll: opts.AllowFreshAll, reason: opts.AllowFreshReason, allowItems: map[string]bool{}, matched: map[string]bool{}}
 	for _, item := range opts.AllowFreshItems {
 		g.allowItems[item] = true
 	}
@@ -170,10 +173,11 @@ func cooldownsChanged(repoRoot string, lock lockFile) bool {
 }
 
 const (
-	timeSourceNPM     = "npm-time"
-	timeSourcePyPI    = "pypi-max-upload"
-	timeSourceGit     = "git-commit-date"
-	timeSourceUnknown = "unknown"
+	timeSourceNPM       = "npm-time"
+	timeSourcePyPI      = "pypi-max-upload"
+	timeSourcePush      = "github-push"
+	timeSourceFirstSeen = "first-seen"
+	timeSourceUnknown   = "unknown"
 )
 
 // cooldownResolver looks up a package release; tests and demos can replace it.
@@ -247,7 +251,11 @@ func decideCooldown(item, ref string, lock *lockFile, opts gateOptions, lookup f
 	if err != nil || !opts.now.Before(until) {
 		return gatedItem{}, false
 	}
-	return gatedItem{Item: item, Kind: "cooldown", Reason: fmt.Sprintf("%s published %s (%s)", ref, entry.PublishedAt, entry.TimeSource),
+	reason := fmt.Sprintf("%s published %s (%s)", ref, entry.PublishedAt, entry.TimeSource)
+	if entry.TimeSource == timeSourceFirstSeen {
+		reason = fmt.Sprintf("%s first seen %s (no public push time)", ref, entry.PublishedAt)
+	}
+	return gatedItem{Item: item, Kind: "cooldown", Reason: reason,
 		Until: entry.CooldownUntil, Command: command}, true
 }
 
@@ -260,9 +268,10 @@ func cooldownInForce(entry cooldownEntry, now time.Time) bool {
 	return err == nil && now.Before(until)
 }
 
-// gateSourceFreshness keeps a new external skill pin in cooldown until 72 hours after the
-// committer date of its commit, read from the local clone. Commit dates are
-// author-controlled, so this is weaker than a registry publish time.
+// gateSourceFreshness keeps a new external skill pin in cooldown until 72 hours
+// after GitHub recorded the push of its commit. Where there is no such record,
+// on another host or in a private repository, the 72 hours start when tackroom
+// first sees the commit.
 func gateSourceFreshness(src externalSkillSource, home string, item string, lock *lockFile, opts gateOptions) (gatedItem, bool) {
 	cachePath := filepath.Join(externalCacheDir(home), sourceName(src))
 	commit := externalSkillCommitFull(cachePath)
@@ -270,14 +279,17 @@ func gateSourceFreshness(src externalSkillSource, home string, item string, lock
 		return gatedItem{}, false
 	}
 	ref := "git:" + src.URL + "@" + commit
-	return decideCooldown(item, ref, lock, opts, func() (time.Time, string, error) {
-		out, err := exec.Command("git", "-C", cachePath, "show", "-s", "--format=%cI", commit).Output()
-		if err != nil {
-			return time.Time{}, "", err
+	var lookup func() (time.Time, string, error)
+	if opts.resolve {
+		lookup = func() (time.Time, string, error) {
+			pushed, err := commitPushedAt(src, commit)
+			if errors.Is(err, errNoPushLog) {
+				return opts.now, timeSourceFirstSeen, nil
+			}
+			return pushed, timeSourcePush, err
 		}
-		t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(out)))
-		return t, timeSourceGit, err
-	})
+	}
+	return decideCooldown(item, ref, lock, opts, lookup)
 }
 
 // cooldownSourceCommit is the commit of an unpinned source's cooldown that is still in
