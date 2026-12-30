@@ -91,7 +91,7 @@ tackroom skill update --allow-fresh
 
 A new or changed external skill pin, and a new or changed reference to an exact npm or PyPI version (in an MCP server command or a Pi `packages` entry), is in cooldown until 72 hours after its publish time, the minimum release age. An item in cooldown is skipped and what is already in the harness stays.
 
-- The time comes from npm `time[version]`, the latest PyPI upload, or GitHub's record of the push that brought the commit to the branch. A git commit without such a record (another host, a private repository) counts from when tackroom first saw it. An unknown time, for example when GitHub does not answer, means cooldown; the next sync asks again.
+- The time comes from npm `time[version]`, the latest PyPI upload, or GitHub's record of the push that brought the commit to the branch. A git commit without such a record (another host, a private repository) counts from when tackroom first saw it. A public branch with an empty log, such as one with no pushes since GitHub began the log in March 2023, counts from the repository's last push, or from its creation if that is later, as in a new fork. An unknown time, for example when GitHub does not answer, means cooldown; the next sync asks again, or for an update the next `skill update`.
 - GitHub is asked without a token, which it allows 60 times an hour per IP address. A decision already in `tackroom.lock` costs no request.
 - Local sources (`file://` URLs and paths) have no publish time and are never in cooldown; the audit gate still applies to them.
 - A security fix skips the cooldown on its own: when sync finds an exact npm or PyPI version in cooldown, it asks [OSV](https://osv.dev) (which carries the reviewed GitHub advisories) whether a published, not withdrawn advisory names that version as its fix. If one does, sync takes the version at once, prints `cooldown skipped for <item> (<ref>): security fix: GHSA-...` and records the decision in `tackroom.lock` as if `--allow-fresh` had been passed, with the advisory ids as the reason. `status` makes no lookup. Git skill sources are not covered: an advisory names a version, not a commit.
@@ -101,7 +101,8 @@ To skip the cooldown:
 
 - `--allow-fresh` skips it and records the decision in `tackroom.lock` under `cooldowns:`.
 - `--allow-fresh=<item>` takes the item as `status` prints it, for example `skill:lint-skills`. A name that matches nothing in cooldown gets a warning on stderr that lists the items that are, and the run goes on.
-- Skipping the cooldown applies to the commit in cooldown only: while a new source is in cooldown, sync keeps it on that commit even if upstream moves, and a newer head is gated as a new pin once the cooldown ends.
+- Skipping the cooldown applies to the commit in cooldown only: while a new source is in cooldown, sync keeps it on that commit even if upstream moves. Once the cooldown ends, sync pins that commit if the branch still has it; otherwise the current head starts its own cooldown.
+- When the head is in cooldown, `skill update` stays with the commit an earlier update left waiting, and takes it once its cooldown ends, so a source that changes every day still moves forward. A commit the branch no longer has is dropped.
 - A `skill update` in cooldown keeps the previous pin; sync never moves a pin, so its cooldown is skipped with `tackroom skill update <name> --allow-fresh=<item>`.
 
 What the lock records:

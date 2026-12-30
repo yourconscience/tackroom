@@ -292,17 +292,16 @@ func gateSourceFreshness(src externalSkillSource, home string, item string, lock
 	return decideCooldown(item, ref, lock, opts, lookup)
 }
 
-// cooldownSourceCommit is the commit of an unpinned source's cooldown that is still in
-// force and not skipped, or "" when there is none.
-func cooldownSourceCommit(lock lockFile, src externalSkillSource, now time.Time) string {
+// cooldownSourceCommit is the newest commit of an unpinned source that has
+// waited out its cooldown (ended), else the newest still waiting, or "".
+func cooldownSourceCommit(lock lockFile, src externalSkillSource, now time.Time) (commit string, ended bool) {
 	prefix := "git:" + src.URL + "@"
-	commit := ""
 	for _, h := range lock.Cooldowns {
-		if strings.HasSuffix(h.Item, ":"+sourceName(src)) && strings.HasPrefix(h.Ref, prefix) && h.Allowed == nil && cooldownInForce(h, now) {
-			commit = strings.TrimPrefix(h.Ref, prefix)
+		if strings.HasSuffix(h.Item, ":"+sourceName(src)) && strings.HasPrefix(h.Ref, prefix) && h.Allowed == nil && (!ended || !cooldownInForce(h, now)) {
+			commit, ended = strings.TrimPrefix(h.Ref, prefix), !cooldownInForce(h, now)
 		}
 	}
-	return commit
+	return commit, ended
 }
 
 var reExactVersion = regexp.MustCompile(`^v?\d+(\.\d+)*([-+.][0-9A-Za-z.+-]*)?$`)
