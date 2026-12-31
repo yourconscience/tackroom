@@ -2,6 +2,16 @@
 
 What changed in each release since 2.0, newest first, with what to do on every machine that shares your config root, and how to move from dotagents. How to install a new release is in [Upgrade](setup.md#upgrade).
 
+## To 3.9
+
+Nothing to migrate. If you use skills from a private repository or from a host other than GitHub, the second item changes how long they wait.
+
+- Fixed: the 72-hour cooldown of an outside skill counts from when GitHub recorded the push, not from the commit date, which whoever makes the commit sets. Before, `tackroom skill sources add` pinned and synced a commit pushed an hour ago if it was dated three days back or more. tackroom asks GitHub's public API without a token; `status`, `doctor` and `sync --dry-run` still make no request. npm and PyPI versions already went by the registry's publish time. See [skills.md](skills.md#the-72-hour-cooldown).
+- Changed: a commit with no public push time, from a private repository or another host, waits 72 hours from when tackroom first saw it, on `skill sources add` and on each `skill update`. `--allow-fresh` skips the wait.
+- Fixed: a source that changes more often than every three days could stay in cooldown for good, because each new commit started another wait. `sync` and `skill update` now take the commit that waited, if the branch still has it.
+- Changed: `time_source` in `tackroom.lock` is `github-push` or `first-seen` for a skill source, no longer `git-commit-date`. Entries already in the lock keep their dates.
+- Known limit: a repository that was private first may keep the push times from then, so its commits can pass before anyone outside had 72 hours to look at them. [skills.md](skills.md#the-audit-gate) lists what else the cooldown does not cover.
+
 ## To 3.8.1
 
 Nothing to migrate.
