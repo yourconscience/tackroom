@@ -96,7 +96,7 @@
               <li><svg class="ico ok" aria-hidden="true"><use href="#i-ok"/></svg><span><b><span class="c-1">1 outside source pinned</span><span class="c-2">2 outside sources pinned</span></b><small>No audit findings</small></span></li>
               <li class="r-cool"><svg class="ico" aria-hidden="true"><use href="#i-timer"/></svg><span><b>1 in cooldown</b><small>example/lint-skills<span class="lv-at">@6100a81</span> · <span id="lv-left">31h</span> left of 72h</small></span><i class="lv-time"></i></li>
               <li><svg class="ico ok" aria-hidden="true"><use href="#i-ok"/></svg><span><b>4 crons healthy</b></span></li>
-              <li><svg class="ico ok" aria-hidden="true"><use href="#i-ok"/></svg><span><b>Both machines on config 3f2a9c1</b><small>tackroom 3.8.1 on studio and laptop</small></span></li>
+              <li><svg class="ico ok" aria-hidden="true"><use href="#i-ok"/></svg><span><b>Both machines on config 3f2a9c1</b><small>tackroom 3.9.0 on studio and laptop</small></span></li>
             </ul>
           </div>
         </div>
@@ -171,7 +171,7 @@ cooldowns:
     - item: <span class="y">skill:lint-skills</span>
       ref: git:https://github.com/example/lint-skills@6100a8179fa54931e4930385f1b0aded4afac599
       published_at: "2026-11-11T23:38:13Z"
-      time_source: git-commit-date
+      time_source: github-push
       cooldown_until: <span class="y">"2026-11-14T23:38:13Z"</span></pre>
           <details class="full"><summary>Show the whole file</summary>
 <pre><span class="d"># Managed by tackroom sync / tackroom skill update. Pins commits and materialized skill ownership.</span>
@@ -188,12 +188,12 @@ cooldowns:
     - item: skill:agent-skills
       ref: git:https://github.com/acme/agent-skills@b09718b944a55af3ffc686d6914b7e77b5a77775
       published_at: "2026-10-02T11:00:00Z"
-      time_source: git-commit-date
+      time_source: github-push
       cooldown_until: "2026-10-05T11:00:00Z"
     - item: <span class="y">skill:lint-skills</span>
       ref: git:https://github.com/example/lint-skills@6100a8179fa54931e4930385f1b0aded4afac599
       published_at: "2026-11-11T23:38:13Z"
-      time_source: git-commit-date
+      time_source: github-push
       cooldown_until: <span class="y">"2026-11-14T23:38:13Z"</span></pre>
           </details>
         </figure>
@@ -213,7 +213,7 @@ cooldowns:
               <span class="tag t-warn"><span class="g">!</span><span class="w">cooldown <code>41h of 72h</code></span></span>
               <div class="cooldown"><div class="cooldown-track" role="img" aria-label="41 of 72 hours elapsed"><i></i><b></b></div><span class="cooldown-meta">31h left</span></div>
               <span class="real"><span class="d">$ tackroom status</span>
-  cooldown skill:lint-skills: git:https://github.com/example/lint-skills@6100a8179fa54931e4930385f1b0aded4afac599 published 2026-11-11T23:38:13Z (git-commit-date); cooldown ends 2026-11-14T23:38:13Z; override: tackroom sync --allow-fresh=skill:lint-skills</span>
+  cooldown skill:lint-skills: git:https://github.com/example/lint-skills@6100a8179fa54931e4930385f1b0aded4afac599 published 2026-11-11T23:38:13Z (github-push); cooldown ends 2026-11-14T23:38:13Z; override: tackroom sync --allow-fresh=skill:lint-skills</span>
               <p>Sync skips it and agents keep what they have. Wait, or skip the cooldown now with <code>tackroom sync --allow-fresh=skill:lint-skills</code>.</p>
             </div>
           </li>
@@ -246,7 +246,7 @@ cooldowns:
           </li>
         </ul>
       </div>
-      <p class="lock-foot">New exact npm and PyPI versions in MCP servers and Pi packages get the same cooldown. Your own skills, roles, hooks and MCP entries are reported, never blocked. Demo output, captured 2026-11-13. <a href="docs/skills/">How it works</a></p>
+      <p class="lock-foot">New exact npm and PyPI versions in MCP servers and Pi packages get the same cooldown. Your own skills, roles, hooks and MCP entries are reported, never blocked. Demo output, captured 2026-11-13, with the time source as 3.9 prints it. <a href="docs/skills/">How it works</a></p>
     </div>
   </section>
 
@@ -324,7 +324,7 @@ sources  agent-skills  <span class="o">✓</span> <span class="h">b09718b</span>
 
 in cooldown or blocked (skipped by sync)
   <span class="r"><b>blocked</b></span> skill:shell-kit: exfiltration in skills/shell-runner/scripts/report.sh; override: tackroom doctor audit accept skill:shell-kit exfiltration --reason "..."
-  <span class="y"><b>cooldown</b></span> skill:lint-skills: git:https://github.com/example/lint-skills@6100a8179fa54931e4930385f1b0aded4afac599 published 2026-11-11T23:38:13Z (git-commit-date); cooldown ends 2026-11-14T23:38:13Z; override: tackroom sync --allow-fresh=skill:lint-skills</pre>
+  <span class="y"><b>cooldown</b></span> skill:lint-skills: git:https://github.com/example/lint-skills@6100a8179fa54931e4930385f1b0aded4afac599 published 2026-11-11T23:38:13Z (github-push); cooldown ends 2026-11-14T23:38:13Z; override: tackroom sync --allow-fresh=skill:lint-skills</pre>
           </figure>
         </li>
       </ol>
