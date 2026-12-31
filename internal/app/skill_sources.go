@@ -579,7 +579,7 @@ func runSkillSourcesAdd(args []string, in io.Reader, out io.Writer, interactive 
 	}
 
 	cachePath := filepath.Join(externalCacheDir(home), sourceName(src))
-	commit, err := fetchSourceForPin(src, cachePath, *latest)
+	commit, aged, err := fetchSourceForPin(src, cachePath, *latest)
 	if err != nil {
 		return err
 	}
@@ -616,11 +616,11 @@ func runSkillSourcesAdd(args []string, in io.Reader, out io.Writer, interactive 
 		}
 	}
 
-	// A --latest head is in cooldown like any new pin until it is 72 hours old; an
-	// older commit never is, and a local source has no publish time.
+	// A commit GitHub has had on the branch for 72 hours is never in cooldown, any
+	// other is gated like a new pin; a local source has no publish time.
 	freshGate := gateOptionsFor(fresh)
 	var gate *gateOptions
-	if *latest && !isLocalSourceURL(src.URL) {
+	if !aged && !isLocalSourceURL(src.URL) {
 		gate = &freshGate
 	}
 	verdict, gated, err := writeSourceEntry(*configPath, repoRoot, home, src, commit, names, selected, cachePath, gate)
@@ -819,48 +819,60 @@ func gitDefaultBranch(repoURL string) (string, error) {
 }
 
 // fetchSourceForPin brings the cache to the newest commit at least
-// minSourceCommitAge old (or the branch head with latest) and returns it.
-func fetchSourceForPin(src externalSkillSource, cachePath string, latest bool) (string, error) {
+// minSourceCommitAge old (or the branch head with latest) and returns it. aged
+// reports that GitHub's push log vouches for that age; without the log the
+// commit is picked by its own date, which its author sets.
+func fetchSourceForPin(src externalSkillSource, cachePath string, latest bool) (commit string, aged bool, err error) {
 	ref := "HEAD"
 	if hasDir(filepath.Join(cachePath, ".git")) {
 		// Left behind by a source removed from tackroom.yaml: reuse it.
 		if err := exec.Command("git", "-C", cachePath, "remote", "set-url", "origin", src.URL).Run(); err != nil {
-			return "", fmt.Errorf("update remote URL for %s: %w", sourceName(src), err)
+			return "", false, fmt.Errorf("update remote URL for %s: %w", sourceName(src), err)
 		}
 		fetchArgs := []string{"-C", cachePath, "fetch", "--quiet", "origin", src.Branch}
 		if gitIsShallow(cachePath) {
 			fetchArgs = []string{"-C", cachePath, "fetch", "--quiet", "--unshallow", "origin", src.Branch}
 		}
 		if _, err := gitRemote(fetchArgs...); err != nil {
-			return "", fmt.Errorf("fetch %s: %w", src.URL, err)
+			return "", false, fmt.Errorf("fetch %s: %w", src.URL, err)
 		}
 		ref = "FETCH_HEAD"
 	} else {
 		if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
-			return "", err
+			return "", false, err
 		}
 		// History without blobs: enough to pick an older commit cheaply.
 		if _, err := gitRemote("clone", "--quiet", "--filter=blob:none", "--no-checkout", "--branch", src.Branch, src.URL, cachePath); err != nil {
-			return "", fmt.Errorf("clone %s: %w", src.URL, err)
+			return "", false, fmt.Errorf("clone %s: %w", src.URL, err)
 		}
 	}
-	revArgs := []string{"-C", cachePath, "rev-list", "-1"}
-	if !latest {
-		revArgs = append(revArgs, "--before="+strconv.FormatInt(time.Now().Add(-minSourceCommitAge).Unix(), 10))
+	cutoff := timeNow().Add(-minSourceCommitAge)
+	if !latest && !isLocalSourceURL(src.URL) {
+		commit, err = branchHeadAt(src, cutoff)
+		aged = err == nil
 	}
-	output, err := exec.Command("git", append(revArgs, ref)...).Output()
-	if err != nil {
-		return "", fmt.Errorf("pick a commit of %s: %w", src.URL, err)
+	if aged && commit != "" && exec.Command("git", "-C", cachePath, "merge-base", "--is-ancestor", commit, ref).Run() != nil {
+		return "", false, fmt.Errorf("%s rewrote %s in the last 3 days, so no commit on it is known to be older; pass --latest to pin the newest one", src.URL, src.Branch)
 	}
-	commit := strings.TrimSpace(string(output))
+	if !aged {
+		revArgs := []string{"-C", cachePath, "rev-list", "-1"}
+		if !latest {
+			revArgs = append(revArgs, "--before="+strconv.FormatInt(cutoff.Unix(), 10))
+		}
+		output, err := exec.Command("git", append(revArgs, ref)...).Output()
+		if err != nil {
+			return "", false, fmt.Errorf("pick a commit of %s: %w", src.URL, err)
+		}
+		commit = strings.TrimSpace(string(output))
+	}
 	if commit == "" {
-		return "", fmt.Errorf("%s has no commit older than 3 days on %s; pass --latest to pin the newest one", src.URL, src.Branch)
+		return "", false, fmt.Errorf("%s has no commit older than 3 days on %s; pass --latest to pin the newest one", src.URL, src.Branch)
 	}
 	// A blob-less clone fetches file contents here.
 	if _, err := gitRemote("-C", cachePath, "reset", "--quiet", "--hard", commit); err != nil {
-		return "", fmt.Errorf("check out %s: %w", shortCommit(commit), err)
+		return "", false, fmt.Errorf("check out %s: %w", shortCommit(commit), err)
 	}
-	return commit, nil
+	return commit, aged, nil
 }
 
 // gitRemoteTimeout bounds git commands that talk to the remote, so a stalled

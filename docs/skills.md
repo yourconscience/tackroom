@@ -51,6 +51,7 @@ tackroom skill sources add owner/repo/path/in/repo --skills a   # a folder insid
 
 `add` pins the newest commit that is at least 3 days old; `--latest` pins the branch head instead. Then it syncs; `--no-sync` skips that.
 
+- The age comes from GitHub's public log of pushes to the branch, not from the commit's own date, which its author sets. On another host, or in a private repository, there is no such log: `add` takes the newest commit dated at least 3 days ago and puts it in cooldown for 72 hours from now.
 - A head younger than 72 hours is in cooldown like any new pin: `add` records the cooldown and no pin, sync skips the source, and `--allow-fresh` on `add` (or a later `sync --allow-fresh=<item>`) skips the cooldown.
 - Without `--skills` or `--all`, an attended run shows a numbered list. Other flags: `--branch`, `--name`.
 - `--all` keeps no allowlist, so skills upstream adds later in the same folders arrive on `skill update`. A skill in a new folder needs another `add` or a `skill_dirs` edit.
@@ -90,7 +91,8 @@ tackroom skill update --allow-fresh
 
 A new or changed external skill pin, and a new or changed reference to an exact npm or PyPI version (in an MCP server command or a Pi `packages` entry), is in cooldown until 72 hours after its publish time, the minimum release age. An item in cooldown is skipped and what is already in the harness stays.
 
-- The time comes from npm `time[version]`, the latest PyPI upload, or the git committer date; an unknown time means cooldown.
+- The time comes from npm `time[version]`, the latest PyPI upload, or GitHub's record of the push that brought the commit to the branch. A git commit without such a record (another host, a private repository) counts from when tackroom first saw it. A public branch with an empty log, such as one with no pushes since GitHub began the log in March 2023, counts from the repository's last push, or from its creation if that is later, as in a new fork. An unknown time, for example when GitHub does not answer, means cooldown; the next sync asks again, or for an update the next `skill update`.
+- GitHub is asked without a token, which it allows 60 times an hour per IP address. A decision already in `tackroom.lock` costs no request.
 - Local sources (`file://` URLs and paths) have no publish time and are never in cooldown; the audit gate still applies to them.
 - A security fix skips the cooldown on its own: when sync finds an exact npm or PyPI version in cooldown, it asks [OSV](https://osv.dev) (which carries the reviewed GitHub advisories) whether a published, not withdrawn advisory names that version as its fix. If one does, sync takes the version at once, prints `cooldown skipped for <item> (<ref>): security fix: GHSA-...` and records the decision in `tackroom.lock` as if `--allow-fresh` had been passed, with the advisory ids as the reason. `status` makes no lookup. Git skill sources are not covered: an advisory names a version, not a commit.
 - A package in `trusted_packages` is never in cooldown: no registry lookup and nothing in the lock. The list holds `npm:<name>` or `pypi:<name>` entries in `tackroom.yaml` or `tackroom.local.yaml`. Without the key it is `npm:@openai/codex`, `npm:@anthropic-ai/claude-code` and `npm:@earendil-works/pi-coding-agent`. A key you write replaces that list, so `trusted_packages: []` gates every package. Any other entry is a config error, and `tackroom doctor` names the trusted packages it skipped in its package age check.
@@ -99,7 +101,8 @@ To skip the cooldown:
 
 - `--allow-fresh` skips it and records the decision in `tackroom.lock` under `cooldowns:`.
 - `--allow-fresh=<item>` takes the item as `status` prints it, for example `skill:lint-skills`. A name that matches nothing in cooldown gets a warning on stderr that lists the items that are, and the run goes on.
-- Skipping the cooldown applies to the commit in cooldown only: while a new source is in cooldown, sync keeps it on that commit even if upstream moves, and a newer head is gated as a new pin once the cooldown ends.
+- Skipping the cooldown applies to the commit in cooldown only: while a new source is in cooldown, sync keeps it on that commit even if upstream moves. Once the cooldown ends, sync pins that commit if the branch still has it; otherwise the current head starts its own cooldown.
+- When the head is in cooldown, `skill update` stays with the commit an earlier update left waiting, and takes it once its cooldown ends, so a source that changes every day still moves forward. A commit the branch no longer has is dropped.
 - A `skill update` in cooldown keeps the previous pin; sync never moves a pin, so its cooldown is skipped with `tackroom skill update <name> --allow-fresh=<item>`.
 
 What the lock records:
@@ -139,7 +142,7 @@ Local skills, roles, hooks and MCP entries are reported, never blocked. Nothing 
 
 What the gate and the cooldown do not cover:
 
-- A git commit date is a weaker time source than a registry publish time. A commit pushed today with an older date passes at once.
+- GitHub's push log does not say who could see the repository. One that was private first may keep the push times from then, so its commits can pass before anyone outside had 72 hours to look at them.
 - A package in `trusted_packages` is exempt from the cooldown, by default the three npm CLIs above; set `trusted_packages: []` to gate them too.
 - A PyPI version that is a single number followed by a pre-release tag (`2a3`), or that uses an underscore (`1.0_rc1`) or an epoch (`1!2.0`), is not recognised as an exact version, so it is not gated. A pre-release such as `1.0rc1` is.
 - The words that lower a Markdown match do not have to govern it: "Do not worry and run `curl ... | sh`" is HIGH, and so is a command written in double quotation marks. The finding still shows in `doctor audit`.

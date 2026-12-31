@@ -177,7 +177,7 @@ All seven are in [crons.md](crons.md). The hosts in `crons.hosts` are also the m
 - `tackroom skill new <name> [--description TEXT]`
 - `tackroom skill list [--agents a,b]`
 - `tackroom skill sources [--json]`
-- `tackroom skill sources add <owner/repo[/path]> [--skills a,b | --all] [--latest] [--no-sync] [--allow-fresh[=item,...]]`: a `--latest` head younger than 72 hours is in cooldown until it is 72 hours old or `--allow-fresh` skips the cooldown.
+- `tackroom skill sources add <owner/repo[/path]> [--skills a,b | --all] [--latest] [--no-sync] [--allow-fresh[=item,...]]`: a `--latest` head younger than 72 hours, or a commit with no public push time, is in cooldown until the 72 hours are over or `--allow-fresh` skips the cooldown.
 - `tackroom skill update [name ...] [--allow-fresh[=item,...]]`
 - `tackroom publish [--target NAME] [--skills a,b] [--dry-run] [--json] [--yes]`: see [skills.md](skills.md#publish-skills).
 

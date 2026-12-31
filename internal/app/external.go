@@ -141,9 +141,10 @@ func refreshExternalCache(src externalSkillSource, cachePath string, lock lockFi
 		if err := gitCheckoutCommit(cachePath, pin.Commit, src.Branch); err != nil {
 			return fmt.Errorf("pin external %s to %s: %w", name, pin.Commit, err)
 		}
-	} else if commit := cooldownSourceCommit(lock, src, timeNow()); commit != "" && gitCheckoutCommit(cachePath, commit, src.Branch) == nil {
+	} else if commit, ended := cooldownSourceCommit(lock, src, timeNow()); commit != "" && (!ended || branchHasCommit(cachePath, commit, "", src.Branch)) && gitCheckoutCommit(cachePath, commit, src.Branch) == nil {
 		// Stay on the commit in cooldown, so --allow-fresh applies to the commit
-		// that was shown; a newer head is gated once this cooldown ends.
+		// that was shown, and take it once its cooldown ends: a newer head would
+		// start another wait, and an active source would never be pinned.
 	} else if err := gitFetchReset(cachePath, src.Branch); err != nil {
 		return fmt.Errorf("update external %s: %w", name, err)
 	}
@@ -199,6 +200,7 @@ func updateExternalRepos(sources []externalSkillSource, home string, repoRoot st
 	original := lock
 	gated := gateUpdatedSources(staged, home, &lock, gate)
 	warnUnmatchedAllowFresh(os.Stderr, gate, gated)
+	takeWaitingCandidates(staged, home, &lock, gate, gated)
 	restoreGatedCaches(selected, home, original, gated)
 	var updated []externalSkillSource
 	for _, candidate := range staged {
@@ -239,6 +241,8 @@ type externalCandidate struct {
 	src    externalSkillSource
 	path   string
 	commit string
+	// waiting is the commit an earlier update staged and the gate kept back.
+	waiting string
 }
 
 // stageExternalCandidates clones the branch head of every selected source into
@@ -248,6 +252,10 @@ func stageExternalCandidates(selected []externalSkillSource, home string) ([]ext
 	for _, src := range selected {
 		name := sourceName(src)
 		path := externalCandidatePath(home, name)
+		waiting := ""
+		if hasDir(filepath.Join(path, ".git")) {
+			waiting = externalSkillCommitFull(path)
+		}
 		if err := os.RemoveAll(path); err != nil {
 			return nil, fmt.Errorf("reset candidate for external %s: %w", name, err)
 		}
@@ -261,9 +269,57 @@ func stageExternalCandidates(selected []externalSkillSource, home string) ([]ext
 		if commit == "" {
 			return nil, fmt.Errorf("resolve candidate commit for external %s", name)
 		}
-		staged = append(staged, externalCandidate{src: src, path: path, commit: commit})
+		staged = append(staged, externalCandidate{src: src, path: path, commit: commit, waiting: waiting})
 	}
 	return staged, nil
+}
+
+// takeWaitingCandidates puts a source whose head is in cooldown back on the
+// commit an earlier update left waiting, when that is newer than the pin and
+// still on the branch. An active source has a new head at every update, and
+// each would start another wait.
+func takeWaitingCandidates(staged []externalCandidate, home string, lock *lockFile, gate gateOptions, gated map[string]gatedItem) {
+	for i, c := range staged {
+		name := sourceName(c.src)
+		if gated[name].Kind != "cooldown" || c.waiting == "" || c.waiting == c.commit {
+			continue
+		}
+		pinned := ""
+		if pin := lockEntryFor(*lock, c.src); pin != nil {
+			pinned = pin.Commit
+		}
+		if c.waiting == pinned || !branchHasCommit(c.path, c.waiting, pinned, c.src.Branch) || gitCheckoutCommit(c.path, c.waiting, c.src.Branch) != nil {
+			continue
+		}
+		waiting := c
+		waiting.commit = c.waiting
+		h, held := gateUpdatedSources([]externalCandidate{waiting}, home, lock, gate)[name]
+		if held && h.Kind != "cooldown" && gitCheckoutCommit(c.path, c.commit, c.src.Branch) == nil {
+			continue
+		}
+		staged[i] = waiting
+		if held {
+			gated[name] = h
+		} else {
+			delete(gated, name)
+		}
+	}
+}
+
+// branchHasCommit reports whether the branch upstream still contains commit,
+// and commit contains base unless base is empty.
+func branchHasCommit(repoPath string, commit string, base string, branch string) bool {
+	args := []string{"-C", repoPath, "fetch", "--quiet", "--filter=blob:none"}
+	if gitIsShallow(repoPath) {
+		args = append(args, "--unshallow")
+	}
+	if _, err := gitRemote(append(args, "origin", branch)...); err != nil {
+		return false
+	}
+	isAncestor := func(older, newer string) bool {
+		return exec.Command("git", "-C", repoPath, "merge-base", "--is-ancestor", older, newer).Run() == nil
+	}
+	return isAncestor(commit, "FETCH_HEAD") && (base == "" || isAncestor(base, commit))
 }
 
 // publishExternalCandidate moves the shared cache to an approved candidate

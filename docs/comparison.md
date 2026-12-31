@@ -53,7 +53,7 @@ tackroom is the other shape: one config repo you edit and commit, written into e
 
 dotagents supports eight agents, has a `[trust]` allowlist of GitHub orgs, repos and git domains, pins a source to a ref such as `@v1.0.0`, and has an optional `minimum_release_age`, in minutes and off unless you set it, for git sources. Its `agents.lock` records the resolved commit, which its documentation calls informational only. Its documentation does not describe an audit of skill contents, root instructions, per-harness settings or a periodic sync.
 
-tackroom pins commits in a lock shared by every machine, audits what it pins, and applies a 72-hour cooldown by default, to exact npm and PyPI versions as well as git sources. For git sources both tools go by the commit date, which the committer sets, so it is a weaker clock than a registry publish time; [skills.md](skills.md#the-audit-gate) lists what the cooldown does not cover. tackroom itself was called dotagents until 2026-10-02 and is unrelated to Sentry's project.
+tackroom pins commits in a lock shared by every machine, audits what it pins, and applies a 72-hour cooldown by default, to exact npm and PyPI versions as well as git sources. For git sources dotagents goes by the commit date, which the committer sets; tackroom goes by GitHub's record of the push, or by when it first saw the commit; [skills.md](skills.md#the-audit-gate) lists what the cooldown does not cover. tackroom itself was called dotagents until 2026-10-02 and is unrelated to Sentry's project.
 
 ## The rest
 
