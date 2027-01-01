@@ -1,5 +1,4 @@
-// tackroom in bb: a fixed tab in every thread's side panel. The tab's code
-// loads when the tab first renders.
+// tackroom in bb: a full-page navigation panel in the sidebar.
 import { definePluginApp, experimental_lazy } from "@get-bb/plugin-sdk/app";
 
 const TackroomTab = experimental_lazy(() =>
@@ -7,13 +6,11 @@ const TackroomTab = experimental_lazy(() =>
 );
 
 export default definePluginApp((app) => {
-  app.slots.experimental_tab({
-    context: { kind: "thread" },
-    availability: "fixed",
+  app.slots.navPanel({
     id: "tackroom",
-    title: "tackroom",
+    title: "Tackroom",
     icon: "tackroom/tackroom",
-    layout: "padded",
+    path: "tackroom",
     component: TackroomTab,
   });
 });

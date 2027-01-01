@@ -1,10 +1,10 @@
 # tackroom in bb
 
-A bb plugin that adds a fixed "tackroom" tab to the side panel of every thread in [bb](https://getbb.app).
+A bb plugin that adds a `Tackroom` page to the main navigation sidebar in [bb](https://getbb.app).
 
 | | |
 |---|---|
-| Shows | The dash's headline and four views: Now (what needs you, each with its own buttons), Crons (Run now, Pause, Resume, Open log, Add, Edit and Delete for owned jobs), Config (MCP servers on and off, skills, sources, hooks, roles) and Machines (changes, Fix) |
+| Shows | The dash's headline and four views: Now (what needs you, inline log tails, BB CLI errors), Crons (filters, Run now, Pause, Resume, Log tail, Open file, Add, Edit and Delete for owned jobs), Config (MCP servers on and off, skills, sources, hooks, roles) and Machines (changes, Fix, real BB host name) |
 | Alerts | Off until you turn on Failure alerts in the plugin's settings: a bb notification, on your phone too, when a cron job, a harness or a machine starts failing |
 | Needs | tackroom 3.3 or later on the `PATH` of the machine bb's server runs on, bb 0.52 or later |
 | Install | `bb plugin install git:github.com/yourconscience/tackroom@^3.5.0 --subdirectory integrations/bb`; to change the plugin, `npm install` and `bb plugin install .` in this folder instead |

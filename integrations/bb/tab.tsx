@@ -11,8 +11,6 @@ import {
   useBbNavigate,
   useRpc,
   experimental_useActiveComposer as useActiveComposer,
-  experimental_useAppPanel as useAppPanel,
-  experimental_useTabVisible as useTabVisible,
 } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type {
@@ -52,12 +50,14 @@ type Action = {
   danger?: boolean;
   busyKey?: string;
 };
+type LogTail = { text: string; truncated: boolean; error?: string };
 type Problem = {
   key: string;
   health: string;
   title: string;
   detail: string;
   actions: Action[];
+  logTail?: LogTail;
 };
 
 const ORDER = ["fail", "warn", "idle", "ok", "paused"];
@@ -102,13 +102,15 @@ const TOUCH = "pointer-coarse:min-h-11";
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
-const hostName = (host: string) => (host === "local" ? "This Mac" : host);
+const formatHost = (host: string, localHost: string) =>
+  host === "local" ? (localHost || "bb host") : host;
+const formatSummary = (summary: string, localHost: string) =>
+  localHost ? summary.replace(/\bas this machine\b/gi, `as ${localHost}`) : summary;
 const jobKey = (job: Job) => `${job.host}/${job.source}/${job.id}`;
 const rank = (health: string) =>
   ORDER.includes(health) ? ORDER.indexOf(health) : ORDER.length;
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
-const isPhone = () => window.matchMedia("(max-width: 767px)").matches;
 
 function ago(iso: string, now: number) {
   const at = Date.parse(iso);
@@ -434,12 +436,14 @@ function ReviewCard({
 function JobFormCard({
   form,
   busy,
+  localHost,
   onChange,
   onCancel,
   onSubmit,
 }: {
   form: JobFormState;
   busy: string;
+  localHost: string;
   onChange: (next: JobFormState) => void;
   onCancel: () => void;
   onSubmit: () => void;
@@ -469,7 +473,7 @@ function JobFormCard({
       {form.mode === "remove" ? (
         <div className="flex flex-col gap-1">
           <Note>
-            This removes the job from your tackroom config and its unit from this machine. tackroom touches no other job.
+            This removes the job from your tackroom config and its unit from {localHost || "the bb host"}. tackroom touches no other job.
           </Note>
           {form.job?.declaredSchedule ? <Note>{form.job.declaredSchedule}</Note> : null}
           {form.job?.declaredCommand.length ? (
@@ -603,7 +607,7 @@ function JobFormCard({
                 onChange={(e) => onChange({ ...form, local: e.target.checked })}
                 className="size-4 accent-primary"
               />
-              <span>This machine only (tackroom.local.yaml)</span>
+              <span>Only on {localHost || "the bb host"} (tackroom.local.yaml)</span>
             </label>
           ) : null}
           <button type="submit" className="hidden" />
@@ -637,6 +641,20 @@ function ProblemRow({ problem, busy }: { problem: Problem; busy: string }) {
           {problem.detail ? <Note>{problem.detail}</Note> : null}
         </div>
       </div>
+      {problem.logTail ? (
+        <div className="ml-6 flex flex-col gap-1">
+          {problem.logTail.error ? (
+            <Note tone="fail">{problem.logTail.error}</Note>
+          ) : (
+            <>
+              {problem.logTail.truncated ? <Note>Showing last 30 lines (truncated).</Note> : null}
+              <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-recessed px-3 py-2 font-mono text-xs text-foreground">
+                {problem.logTail.text || "(log file is empty)"}
+              </pre>
+            </>
+          )}
+        </div>
+      ) : null}
       <div className="pl-6">
         <Actions actions={problem.actions} busy={busy} />
       </div>
@@ -675,6 +693,8 @@ function JobRow({
   open,
   busy,
   now,
+  localHost,
+  logTail,
   onToggle,
   onAct,
   extra,
@@ -683,6 +703,8 @@ function JobRow({
   open: boolean;
   busy: string;
   now: number;
+  localHost: string;
+  logTail?: LogTail;
   onToggle: () => void;
   onAct: (job: Job, verb: Verb) => void;
   extra: Action[];
@@ -693,14 +715,14 @@ function JobRow({
       ? "resume"
       : null;
   const meta = [
-    hostName(job.host),
+    formatHost(job.host, localHost),
     job.schedule,
     job.health === "paused" ? "paused" : ago(job.lastRun, now),
   ].filter(Boolean);
   const facts = [
     ["Health", HEALTH[job.health] ?? job.health],
     ["Result", job.result],
-    ["Where", `${job.source} on ${hostName(job.host)}`],
+    ["Where", `${job.source} on ${formatHost(job.host, localHost)}`],
     ["ID", job.id],
     ["Schedule", job.declaredSchedule],
     ["Command", job.command],
@@ -765,6 +787,18 @@ function JobRow({
               </div>
             ))}
           </dl>
+          {logTail ? (
+            logTail.error ? (
+              <Note tone="fail">{logTail.error}</Note>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {logTail.truncated ? <Note>Showing last 30 lines (truncated).</Note> : null}
+                <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-recessed px-3 py-2 font-mono text-xs text-foreground">
+                  {logTail.text || "(log file is empty)"}
+                </pre>
+              </div>
+            )
+          ) : null}
           <Actions
             busy={busy}
             actions={[
@@ -792,6 +826,7 @@ function JobRow({
 function MachineCard({
   machine,
   busy,
+  localHost,
   changes,
   fixPlan,
   onChanges,
@@ -800,6 +835,7 @@ function MachineCard({
 }: {
   machine: Machine;
   busy: string;
+  localHost: string;
   changes: { root: string; lines: string[] } | null;
   fixPlan: string;
   onChanges: () => void;
@@ -841,12 +877,17 @@ function MachineCard({
         <Status health={machine.health} className="mt-0.5" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-baseline gap-2">
-            <p className="text-sm font-medium text-foreground">{hostName(machine.host)}</p>
+            <p className="text-sm font-medium text-foreground">{formatHost(machine.host, localHost)}</p>
+            {machine.host === "local" ? (
+              <span className="rounded-full bg-surface-recessed px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                bb host
+              </span>
+            ) : null}
             <span className={cn("ml-auto text-xs", TEXT_TONE[machine.health])}>
               {MACHINE[machine.health] ?? machine.health}
             </span>
           </div>
-          <Note>{machine.summary}</Note>
+          <Note>{formatSummary(machine.summary, localHost)}</Note>
         </div>
       </div>
       {facts.length > 0 ? (
@@ -882,8 +923,6 @@ export function TackroomTab() {
   const rpc = useRpc<typeof rpcContract>();
   const navigate = useBbNavigate();
   const composer = useActiveComposer();
-  const panel = useAppPanel();
-  const isVisible = useTabVisible();
   const [data, setData] = useState<Overview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -892,6 +931,8 @@ export function TackroomTab() {
   const [jobForm, setJobForm] = useState<JobFormState | null>(null);
   const [view, setView] = useState<View>("now");
   const [openJob, setOpenJob] = useState("");
+  const [cronFilter, setCronFilter] = useState("all");
+  const [logTails, setLogTails] = useState<Record<string, LogTail>>({});
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [inventoryError, setInventoryError] = useState("");
   const [skillQuery, setSkillQuery] = useState("");
@@ -906,6 +947,7 @@ export function TackroomTab() {
   const load = useCallback(
     async (refresh: boolean) => {
       const id = ++latest.current;
+      if (refresh) setLogTails({});
       setIsLoading(true);
       try {
         // The server answers at once with what it has; when that is only
@@ -952,30 +994,58 @@ export function TackroomTab() {
     }
   }, [rpc]);
 
-  // bb keeps a hidden tab mounted; it loads only while it shows. The server
-  // answers from its last load when that is under a minute old.
+  // Load cached overview on mount; server answers immediately if fresh (<5m).
   useEffect(() => {
-    if (isVisible) void load(false);
-  }, [isVisible, load]);
+    void load(false);
+  }, [load]);
 
   // Config and Machines read more than the dash does, so only when opened.
   useEffect(() => {
-    if (!isVisible) return;
     if (view === "config" && inventory === null) void loadInventory();
     if (view === "machines" && machines === null && !machinesLoading && !machinesError) void loadMachines();
-  }, [isVisible, view, inventory, machines, machinesLoading, machinesError, loadInventory, loadMachines]);
+  }, [view, inventory, machines, machinesLoading, machinesError, loadInventory, loadMachines]);
 
-  // A prompt about the problem, at the end of this thread's draft. On a
-  // phone the panel covers the composer, so it closes.
+  // Put the prompt into the current composer if inside a thread, or open New thread.
   const ask = (text: string) => {
-    if (composer === null) {
-      toast.error("This tab has no composer to write to.");
+    if (composer !== null) {
+      composer.insert(text, { at: "end", block: true });
+      composer.focus();
+      toast.success("Added to your message. Edit it and send.");
       return;
     }
-    composer.insert(text, { at: "end", block: true });
-    if (isPhone()) panel.close();
-    composer.focus();
-    toast.success("Added to your message. Edit it and send.");
+    navigate.toCompose({ initialPrompt: text, focusPrompt: true });
+  };
+
+  const toggleLogTail = async (job: Job) => {
+    const key = jobKey(job);
+    if (logTails[key]) {
+      setLogTails((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      return;
+    }
+    setBusy(`tail:${key}`);
+    try {
+      const res = await rpc.call("logTail", {
+        host: job.host,
+        source: job.source,
+        id: job.id,
+        lines: 30,
+      });
+      setLogTails((prev) => ({
+        ...prev,
+        [key]: { text: res.text, truncated: res.truncated },
+      }));
+    } catch (cause) {
+      setLogTails((prev) => ({
+        ...prev,
+        [key]: { text: "", truncated: false, error: message(cause) },
+      }));
+    } finally {
+      setBusy("");
+    }
   };
 
   const openLog = (job: Job) => {
@@ -1114,8 +1184,9 @@ export function TackroomTab() {
   };
 
   const act = async (job: Job, verb: Verb) => {
+    const key = jobKey(job);
     const [, done] = VERB[verb];
-    setBusy(`${verb}:${jobKey(job)}`);
+    setBusy(`${verb}:${key}`);
     try {
       const result = await rpc.call("cron", {
         verb,
@@ -1123,8 +1194,17 @@ export function TackroomTab() {
         source: job.source,
         id: job.id,
       });
-      if (result.ok) toast.success(`${done} ${job.name}`);
-      else toast.error(`Could not ${verb} ${job.name}: ${result.message}`);
+      if (result.ok) {
+        toast.success(`${done} ${job.name}`);
+        setLogTails((prev) => {
+          if (!prev[key]) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      } else {
+        toast.error(`Could not ${verb} ${job.name}: ${result.message}`);
+      }
     } catch (cause) {
       toast.error(`Could not ${verb} ${job.name}: ${message(cause)}`);
     } finally {
@@ -1185,8 +1265,8 @@ export function TackroomTab() {
         setFixPlans((plans) => ({ ...plans, [host]: result.preview }));
         toast.error(result.message);
       } else {
-        if (result.ok) toast.success(`Fixed ${hostName(host)}`);
-        else toast.error(`Fix on ${hostName(host)} failed: ${result.message}`);
+        if (result.ok) toast.success(`Fixed ${formatHost(host, data?.hostName ?? "")}`);
+        else toast.error(`Fix on ${formatHost(host, data?.hostName ?? "")} failed: ${result.message}`);
         await loadMachines();
         void load(true);
       }
@@ -1199,7 +1279,7 @@ export function TackroomTab() {
 
   if (data === null) {
     return (
-      <div className="flex flex-col gap-3">
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4 sm:p-6">
         <div
           role="status"
           className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
@@ -1221,12 +1301,21 @@ export function TackroomTab() {
   }
 
   const { dash } = data;
+  const localHost = data.hostName ?? "";
   const now = Date.now();
   const jobs = [...(data.jobs ?? [])].sort(
     (a, b) => rank(a.health) - rank(b.health) || a.name.localeCompare(b.name),
   );
   const badJobs = jobs.filter((job) => job.health === "fail" || job.health === "warn");
   const jobActions = (job: Job): Action[] => [
+    ...(job.host === "local" && job.log
+      ? [{
+          label: logTails[jobKey(job)] ? "Hide log" : "Log tail",
+          icon: "FileText",
+          busyKey: `tail:${jobKey(job)}`,
+          onClick: () => void toggleLogTail(job),
+        }]
+      : []),
     ...(job.editable
       ? [
           { label: "Edit", icon: "Pencil", onClick: () => openJobForm("edit", job) },
@@ -1234,7 +1323,7 @@ export function TackroomTab() {
         ]
       : []),
     ...(job.host === "local" && job.log && data.hostId
-      ? [{ label: "Open log", icon: "FileText", onClick: () => openLog(job) }]
+      ? [{ label: "Open file", icon: "ExternalLink", onClick: () => openLog(job) }]
       : []),
     ...(job.health === "fail" || job.health === "warn"
       ? [{
@@ -1242,7 +1331,7 @@ export function TackroomTab() {
           icon: "Bot",
           onClick: () =>
             ask(
-              `tackroom: the cron job ${job.name} (${job.id}) on ${hostName(job.host)} ${job.health === "fail" ? "is failing" : "failed its last run"}${job.result ? ` (${job.result})` : ""}.${job.log ? ` Its log is ${job.log}.` : ""} Read the log, find the cause and propose a fix.`,
+              `tackroom: the cron job ${job.name} (${job.id}) on ${formatHost(job.host, localHost)} ${job.health === "fail" ? "is failing" : "failed its last run"}${job.result ? ` (${job.result})` : ""}.${job.log ? ` Its log is ${job.log}.` : ""} Read the log, find the cause and propose a fix.`,
             ),
         }]
       : []),
@@ -1287,8 +1376,8 @@ export function TackroomTab() {
     problems.push({
       key: `machine:${machine.host}`,
       health: machine.health,
-      title: hostName(machine.host),
-      detail: machine.summary,
+      title: formatHost(machine.host, localHost),
+      detail: formatSummary(machine.summary, localHost),
       actions: blocked
         ? [
             { label: "Show changes", icon: "FileText", onClick: () => { setView("machines"); void showChanges(); } },
@@ -1325,7 +1414,8 @@ export function TackroomTab() {
       key: `job:${jobKey(job)}`,
       health: job.health,
       title: `${job.name}: ${(HEALTH[job.health] ?? job.health).toLowerCase()}`,
-      detail: [hostName(job.host), ago(job.lastRun, now), job.result].filter(Boolean).join(" · "),
+      detail: [formatHost(job.host, localHost), ago(job.lastRun, now), job.result].filter(Boolean).join(" · "),
+      logTail: logTails[jobKey(job)],
       actions: [
         ...(job.verbs.includes("run")
           ? [{ label: "Run now", icon: "Play", primary: true, busyKey: `run:${jobKey(job)}`, onClick: () => void act(job, "run") }]
@@ -1345,9 +1435,27 @@ export function TackroomTab() {
   const skills = (inventory?.skills ?? []).filter(
     (skill) => !query || skill.name.toLowerCase().includes(query) || skill.description.toLowerCase().includes(query),
   );
+  const cliErrors = data.cliErrors ?? [];
+  const totalCliErrors = cliErrors.reduce((sum, item) => sum + item.count, 0);
+
+  const jobHosts = [...new Set(jobs.map((j) => j.host))];
+  const pausedJobs = jobs.filter((j) => j.health === "paused");
+  const cronFilters: [string, string, number][] = [
+    ["all", "All", jobs.length],
+    ...(badJobs.length > 0 ? [["bad", "Needs you", badJobs.length] as [string, string, number]] : []),
+    ...jobHosts.map((h) => [`host:${h}`, formatHost(h, localHost), jobs.filter((j) => j.host === h).length] as [string, string, number]),
+    ...(pausedJobs.length > 0 ? [["paused", "Paused", pausedJobs.length] as [string, string, number]] : []),
+  ];
+  const activeFilter = cronFilters.some(([id]) => id === cronFilter) ? cronFilter : "all";
+  const filteredJobs = jobs.filter((job) => {
+    if (activeFilter === "bad") return job.health === "fail" || job.health === "warn";
+    if (activeFilter === "paused") return job.health === "paused";
+    if (activeFilter.startsWith("host:")) return job.host === activeFilter.slice(5);
+    return true;
+  });
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4 sm:p-6">
       <StatusCard
         dash={dash}
         error={[error && `Last refresh failed: ${error}`, data.dashError].filter(Boolean).join(" ")}
@@ -1413,7 +1521,7 @@ export function TackroomTab() {
             </Section>
           ) : null}
           {dash ? (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
               <Tile value={dash.counts.skills} label="skills" onClick={() => setView("config")} />
               <Tile value={dash.counts.mcp} label="MCP" onClick={() => setView("config")} />
               <Tile value={dash.counts.hooks} label="hooks" onClick={() => setView("config")} />
@@ -1421,6 +1529,52 @@ export function TackroomTab() {
               <Tile value={dash.counts.crons} label="crons" onClick={() => setView("crons")} />
               <Tile value={dash.machines.length} label="machines" onClick={() => setView("machines")} />
             </div>
+          ) : null}
+          {cliErrors.length > 0 ? (
+            <Section
+              title="BB CLI errors"
+              count={totalCliErrors}
+              trailing={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    ask(
+                      `tackroom: recurring BB CLI errors were recorded by \`bb diagnostics cli-errors\`:\n${cliErrors
+                        .slice(0, 5)
+                        .map((e) => `- ${e.count}x bb ${e.command} (${e.code}${e.token ? `: ${e.token}` : ""})`)
+                        .join("\n")}\nInspect which skills or instructions cause these and propose minimal fixes.`,
+                    )
+                  }
+                >
+                  <Icon name="Bot" />
+                  Ask agent
+                </Button>
+              }
+            >
+              <div className="flex flex-col">
+                {cliErrors.slice(0, 6).map((item, idx) => (
+                  <div
+                    key={`${item.command}-${item.code}-${idx}`}
+                    className="flex items-start gap-2 border-t border-border py-2 first:border-t-0 first:pt-0"
+                  >
+                    <span className="rounded-full bg-surface-recessed px-2 py-0.5 text-xs font-medium text-warning-text">
+                      {item.count}x
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-sm text-foreground">
+                        bb {item.command}
+                        {item.token ? ` (${item.token})` : ""}
+                      </span>
+                      <Note>
+                        {item.code}
+                        {item.lastSeen ? ` · ${ago(item.lastSeen, now)}` : ""}
+                      </Note>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Section>
           ) : null}
         </>
       ) : null}
@@ -1431,6 +1585,7 @@ export function TackroomTab() {
             <JobFormCard
               form={jobForm}
               busy={busy}
+              localHost={localHost}
               onChange={setJobForm}
               onCancel={() => setJobForm(null)}
               onSubmit={() => void submitJobForm()}
@@ -1459,15 +1614,42 @@ export function TackroomTab() {
             }
           >
             {data.cronError ? <Note tone="fail">{data.cronError}</Note> : null}
-            {data.jobs !== null && jobs.length === 0 ? <Note>No crons found.</Note> : null}
+            {jobs.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {cronFilters.map(([id, label, count]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setCronFilter(id)}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                      TOUCH,
+                      activeFilter === id
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-transparent text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <span>{label}</span>
+                    <span className="opacity-75">{count}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {data.jobs !== null && jobs.length === 0 ? (
+              <Note>No crons found.</Note>
+            ) : data.jobs !== null && filteredJobs.length === 0 ? (
+              <Note>No crons match this filter.</Note>
+            ) : null}
             <div className="flex flex-col">
-              {jobs.map((job) => (
+              {filteredJobs.map((job) => (
                 <JobRow
                   key={jobKey(job)}
                   job={job}
                   open={openJob === jobKey(job)}
                   busy={busy}
                   now={now}
+                  localHost={localHost}
+                  logTail={logTails[jobKey(job)]}
                   onToggle={() => setOpenJob(openJob === jobKey(job) ? "" : jobKey(job))}
                   onAct={(j, verb) => void act(j, verb)}
                   extra={jobActions(job)}
@@ -1612,6 +1794,7 @@ export function TackroomTab() {
                 key={machine.host}
                 machine={machine}
                 busy={busy}
+                localHost={localHost}
                 changes={machine.host === "local" ? changes : null}
                 fixPlan={fixPlans[machine.host] ?? ""}
                 onChanges={() => void showChanges()}

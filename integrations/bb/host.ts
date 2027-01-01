@@ -2,14 +2,39 @@
 // does in a shell there. A non-zero exit is a result, not an error: the
 // server reads tackroom's own message from it.
 import { spawn } from "node:child_process";
+import { open } from "node:fs/promises";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk";
 import { hostContract } from "./contract.js";
 
 const MAX_OUTPUT = 4 << 20;
+const MAX_TAIL_BYTES = 64 * 1024;
+
+function expandHome(filePath: string) {
+  if (filePath === "~") return homedir();
+  if (filePath.startsWith("~/")) return join(homedir(), filePath.slice(2));
+  return filePath;
+}
+
+function normalizeLogPath(rawPath: string) {
+  let cleaned = rawPath.trim();
+  if (cleaned.startsWith("file:")) cleaned = cleaned.slice(5);
+  else if (cleaned.startsWith("append:")) cleaned = cleaned.slice(7);
+  cleaned = expandHome(cleaned);
+  if (!cleaned.startsWith("/")) {
+    throw new Error(`Unsupported log destination: ${rawPath}`);
+  }
+  return cleaned;
+}
 
 export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
+    info: async () => ({
+      hostName: hostname().replace(/\.local$/i, ""),
+    }),
+
     run: ({ bin, args, timeoutMs }, context) =>
       new Promise((resolve, reject) => {
         const what = `tackroom ${args.slice(0, 2).join(" ")}`;
@@ -32,7 +57,6 @@ export default experimental_defineHostEntry({
           context.signal.removeEventListener("abort", onAbort);
           finish();
         };
-        // Kills the group and stops reading what is left on the pipes.
         const abandon = () => {
           try {
             if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
@@ -42,22 +66,17 @@ export default experimental_defineHostEntry({
           child.stdout.destroy();
           child.stderr.destroy();
         };
-        // Settles at once: a child that left the group can keep the pipes
-        // open, and then "close" never comes.
         const stop = (reason: unknown) => {
           abandon();
           settle(() => reject(reason));
         };
         const timer = setTimeout(() => {
-          // tackroom itself finished; only something it left holds the
-          // output open, so its result stands.
           if (exitCode !== null) {
             abandon();
             const code = exitCode;
             settle(() => resolve({ exitCode: code, stdout, stderr }));
           } else stop(new Error(`${what} took longer than ${timeoutMs / 1000} s`));
         }, timeoutMs);
-        // A cancelled call, not a timeout.
         const onAbort = () => stop(context.signal.reason);
         context.signal.addEventListener("abort", onAbort, { once: true });
         const tooLong = () => {
@@ -97,5 +116,40 @@ export default experimental_defineHostEntry({
         });
         if (context.signal.aborted) onAbort();
       }),
+
+    tail: async ({ path: rawPath, lines }) => {
+      const target = normalizeLogPath(rawPath);
+      const fh = await open(target, "r");
+      try {
+        const st = await fh.stat();
+        const size = st.size;
+        if (size === 0) return { text: "", truncated: false };
+        const readLen = Math.min(size, MAX_TAIL_BYTES);
+        const start = size - readLen;
+        // Read one preceding byte when start > 0 to tell whether the window
+        // begins mid-line or right on a newline boundary.
+        const probeBefore = start > 0 ? 1 : 0;
+        const buf = Buffer.alloc(readLen + probeBefore);
+        const { bytesRead } = await fh.read(buf, 0, readLen + probeBefore, start - probeBefore);
+        if (bytesRead <= probeBefore) return { text: "", truncated: start > 0 };
+        const startsMidLine = probeBefore === 1 && buf[0] !== 0x0a;
+        const chunk = buf.subarray(probeBefore, bytesRead).toString("utf8");
+        const allLines = chunk.split(/\r?\n/);
+        if (chunk.endsWith("\n")) allLines.pop();
+        let cleanLines = allLines;
+        let droppedPartial = false;
+        if (startsMidLine && allLines.length > 1) {
+          cleanLines = allLines.slice(1);
+          droppedPartial = true;
+        }
+        const tailLines = cleanLines.slice(-lines);
+        return {
+          text: tailLines.join("\n").trimEnd(),
+          truncated: start > 0 || droppedPartial || cleanLines.length > lines,
+        };
+      } finally {
+        await fh.close();
+      }
+    },
   },
 });
