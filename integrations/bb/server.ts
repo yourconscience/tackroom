@@ -91,13 +91,23 @@ const jobSchema = z.object({
   verbs: z.array(verbSchema),
 });
 
+const cliErrorSchema = z.object({
+  count: z.number(),
+  command: z.string(),
+  code: z.string(),
+  token: z.string(),
+  lastSeen: z.string(),
+});
+
 const overviewSchema = z.object({
   // The bb host tackroom runs on, so the tab can open a job's log there.
   hostId: z.string().nullable(),
+  hostName: z.string().optional().default(""),
   dash: dashSchema.nullable(),
   dashError: z.string(),
   jobs: z.array(jobSchema).nullable(),
   cronError: z.string(),
+  cliErrors: z.array(cliErrorSchema).optional().default([]),
   loadedAt: z.string(),
   // This is the last answer while a newer one loads: a probe of an
   // unreachable machine waits out ssh's 10 s connect timeout.
@@ -212,9 +222,25 @@ export const rpcContract = defineRpcContract({
     input: z.null(),
     output: z.object({ root: z.string(), lines: z.array(z.string()) }),
   },
+  logTail: {
+    input: z
+      .object({
+        host: operand,
+        source: operand,
+        id: operand,
+        lines: z.number().int().min(1).max(200).optional(),
+      })
+      .strict(),
+    output: z.object({
+      logPath: z.string(),
+      text: z.string(),
+      truncated: z.boolean(),
+    }),
+  },
 });
 
 export type Overview = z.infer<typeof overviewSchema>;
+export type CliError = z.infer<typeof cliErrorSchema>;
 export type Inventory = z.infer<typeof inventorySchema>;
 export type Machine = z.infer<typeof machineSchema>;
 export type Dash = z.infer<typeof dashSchema>;
@@ -225,8 +251,8 @@ export type Plan = z.infer<typeof planSchema>;
 // are read-only.
 const OFF = ["disabled", "not_loaded"];
 // An overview younger than this is shown again instead of collected again,
-// so moving between threads does not probe every host each time.
-const FRESH_MS = 60_000;
+// so opening the page does not probe SSH hosts repeatedly.
+const FRESH_MS = 5 * 60_000;
 
 // Minutes between background checks, by the Failure alerts setting.
 const ALERTS = { off: 0, "15m": 15, "1h": 60, "4h": 240 };
@@ -275,7 +301,8 @@ function toJob(raw: z.infer<typeof collectedJobSchema>): Job {
 // What an alert reports: a harness sync cannot write, a machine that fails, and
 // a cron job that fails or failed its last run. A machine that does not answer
 // has the health "offline": a sleeping laptop is not a failure.
-function failures({ dash, jobs, dashError, cronError }: Overview) {
+function failures({ hostName: localHost, dash, jobs, dashError, cronError }: Overview) {
+  const localLabel = localHost || "bb host";
   const found: Record<string, string> = {};
   if (dash === null || jobs === null)
     found["tackroom"] = `tackroom did not answer: ${dashError || cronError}`;
@@ -283,11 +310,11 @@ function failures({ dash, jobs, dashError, cronError }: Overview) {
     found[`harness:${name}`] = `${name}: conflict or unreadable config`;
   for (const { host, health, summary } of dash?.machines ?? [])
     if (health === "fail")
-      found[`machine:${host}`] = `${host === "local" ? "This machine" : host}: ${summary}`;
+      found[`machine:${host}`] = `${host === "local" ? localLabel : host}: ${summary}`;
   for (const job of jobs ?? [])
     if (job.health === "fail" || job.health === "warn")
       found[`job:${job.host}/${job.source}/${job.id}`] =
-        `${job.name}${job.host === "local" ? "" : ` on ${job.host}`}: ${job.problems[0] || job.result || "failed"}`;
+        `${job.name}${job.host === "local" ? ` on ${localLabel}` : ` on ${job.host}`}: ${job.problems[0] || job.result || "failed"}`;
 
   return found;
 }
@@ -367,18 +394,64 @@ export default async function plugin(bb: BbPluginApi) {
     }
   }
 
+  async function readCliErrors(): Promise<CliError[]> {
+    try {
+      const ran = await run("bb", ["diagnostics", "cli-errors"], 15_000);
+      if (ran.exitCode !== 0) return [];
+      const rows: CliError[] = [];
+      for (const line of ran.stdout.split("\n")) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("Count") || trimmed.startsWith("---")) continue;
+        const cols = trimmed.split(/\s{2,}/);
+        if (cols.length < 4) continue;
+        const count = Number.parseInt(cols[0], 10);
+        if (Number.isNaN(count)) continue;
+        const hasToken = cols.length >= 5;
+        rows.push({
+          count,
+          command: cols[1] ?? "",
+          code: cols[2] ?? "",
+          token: hasToken ? (cols[3] ?? "") : "",
+          lastSeen: hasToken ? (cols[4] ?? "") : (cols[3] ?? ""),
+        });
+      }
+      return rows.slice(0, 10);
+    } catch {
+      return [];
+    }
+  }
+
+  let cachedHostName = "";
+
+  async function readHostName(primaryHostId: string | null): Promise<string> {
+    if (cachedHostName) return cachedHostName;
+    if (primaryHostId === null) return "";
+    try {
+      const res = await host.call("info", null, { hostId: primaryHostId, timeoutMs: 5_000 });
+      cachedHostName = res.hostName.trim();
+      return cachedHostName;
+    } catch {
+      return "";
+    }
+  }
+
   async function load(started: number): Promise<Overview> {
-    const [dash, jobs] = await Promise.allSettled([
+    const { primaryHostId } = await bb.sdk.system.config();
+    const [dash, jobs, cliErrors, localHostName] = await Promise.allSettled([
       readDash(),
       readJobs(started),
+      readCliErrors(),
+      readHostName(primaryHostId),
     ]);
 
     return {
-      hostId: (await bb.sdk.system.config()).primaryHostId,
+      hostId: primaryHostId,
+      hostName: localHostName.status === "fulfilled" ? localHostName.value : "",
       dash: dash.status === "fulfilled" ? dash.value : null,
       dashError: dash.status === "rejected" ? message(dash.reason) : "",
       jobs: jobs.status === "fulfilled" ? jobs.value : null,
       cronError: jobs.status === "rejected" ? message(jobs.reason) : "",
+      cliErrors: cliErrors.status === "fulfilled" ? cliErrors.value : [],
       loadedAt: new Date().toISOString(),
       updating: false,
     };
@@ -462,7 +535,7 @@ export default async function plugin(bb: BbPluginApi) {
 
     alertedAt = Date.now();
     const before = (await bb.storage.kv.get<string[]>(FAILING)) ?? [];
-    const value = await start();
+    const value = await overview(false, true);
     const found = failures(value);
     const fresh = Object.keys(found).filter((key) => !before.includes(key));
     if (fresh.length > 0) {
@@ -771,6 +844,24 @@ export default async function plugin(bb: BbPluginApi) {
         root: local.configRoot,
         lines: ran.stdout.split("\n").filter(Boolean).slice(0, 200),
       };
+    },
+
+    logTail: async ({ host: jobHost, source, id, lines }) => {
+      const job = scanned.find(
+        (j) => j.host === jobHost && j.source === source && j.id === id,
+      );
+      if (!job || job.host !== "local" || !job.log) {
+        throw new Error(`No local log file recorded for ${id} in the last scan.`);
+      }
+      const { primaryHostId } = await bb.sdk.system.config();
+      if (primaryHostId === null)
+        throw new Error("bb has no machine of its own to read logs on");
+      const tail = await host.call(
+        "tail",
+        { path: job.log, lines: lines ?? 30 },
+        { hostId: primaryHostId, timeoutMs: 15_000 },
+      );
+      return { logPath: job.log, text: tail.text, truncated: tail.truncated };
     },
   });
 }
