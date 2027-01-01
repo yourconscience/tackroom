@@ -17,6 +17,17 @@ function expandHome(filePath: string) {
   return filePath;
 }
 
+function normalizeLogPath(rawPath: string) {
+  let cleaned = rawPath.trim();
+  if (cleaned.startsWith("file:")) cleaned = cleaned.slice(5);
+  else if (cleaned.startsWith("append:")) cleaned = cleaned.slice(7);
+  cleaned = expandHome(cleaned);
+  if (!cleaned.startsWith("/")) {
+    throw new Error(`Unsupported log destination: ${rawPath}`);
+  }
+  return cleaned;
+}
+
 export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
@@ -107,7 +118,7 @@ export default experimental_defineHostEntry({
       }),
 
     tail: async ({ path: rawPath, lines }) => {
-      const target = expandHome(rawPath);
+      const target = normalizeLogPath(rawPath);
       const fh = await open(target, "r");
       try {
         const st = await fh.stat();
@@ -115,16 +126,26 @@ export default experimental_defineHostEntry({
         if (size === 0) return { text: "", truncated: false };
         const readLen = Math.min(size, MAX_TAIL_BYTES);
         const start = size - readLen;
-        const buf = Buffer.alloc(readLen);
-        await fh.read(buf, 0, readLen, start);
-        const chunk = buf.toString("utf8");
+        // Read one preceding byte when start > 0 to tell whether the window
+        // begins mid-line or right on a newline boundary.
+        const probeBefore = start > 0 ? 1 : 0;
+        const buf = Buffer.alloc(readLen + probeBefore);
+        const { bytesRead } = await fh.read(buf, 0, readLen + probeBefore, start - probeBefore);
+        if (bytesRead <= probeBefore) return { text: "", truncated: start > 0 };
+        const startsMidLine = probeBefore === 1 && buf[0] !== 0x0a;
+        const chunk = buf.subarray(probeBefore, bytesRead).toString("utf8");
         const allLines = chunk.split(/\r?\n/);
-        const hadPartialFirstLine = start > 0;
-        const cleanLines = hadPartialFirstLine ? allLines.slice(1) : allLines;
+        if (chunk.endsWith("\n")) allLines.pop();
+        let cleanLines = allLines;
+        let droppedPartial = false;
+        if (startsMidLine && allLines.length > 1) {
+          cleanLines = allLines.slice(1);
+          droppedPartial = true;
+        }
         const tailLines = cleanLines.slice(-lines);
         return {
           text: tailLines.join("\n").trimEnd(),
-          truncated: start > 0 || cleanLines.length > lines,
+          truncated: start > 0 || droppedPartial || cleanLines.length > lines,
         };
       } finally {
         await fh.close();

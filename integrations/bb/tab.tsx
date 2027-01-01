@@ -104,6 +104,8 @@ const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 const formatHost = (host: string, localHost: string) =>
   host === "local" ? (localHost || "bb host") : host;
+const formatSummary = (summary: string, localHost: string) =>
+  localHost ? summary.replace(/\bas this machine\b/gi, `as ${localHost}`) : summary;
 const jobKey = (job: Job) => `${job.host}/${job.source}/${job.id}`;
 const rank = (health: string) =>
   ORDER.includes(health) ? ORDER.indexOf(health) : ORDER.length;
@@ -644,9 +646,12 @@ function ProblemRow({ problem, busy }: { problem: Problem; busy: string }) {
           {problem.logTail.error ? (
             <Note tone="fail">{problem.logTail.error}</Note>
           ) : (
-            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-recessed px-3 py-2 font-mono text-xs text-foreground">
-              {problem.logTail.text || "(log file is empty)"}
-            </pre>
+            <>
+              {problem.logTail.truncated ? <Note>Showing last 30 lines (truncated).</Note> : null}
+              <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-recessed px-3 py-2 font-mono text-xs text-foreground">
+                {problem.logTail.text || "(log file is empty)"}
+              </pre>
+            </>
           )}
         </div>
       ) : null}
@@ -786,9 +791,12 @@ function JobRow({
             logTail.error ? (
               <Note tone="fail">{logTail.error}</Note>
             ) : (
-              <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-recessed px-3 py-2 font-mono text-xs text-foreground">
-                {logTail.text || "(log file is empty)"}
-              </pre>
+              <div className="flex flex-col gap-1">
+                {logTail.truncated ? <Note>Showing last 30 lines (truncated).</Note> : null}
+                <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-recessed px-3 py-2 font-mono text-xs text-foreground">
+                  {logTail.text || "(log file is empty)"}
+                </pre>
+              </div>
             )
           ) : null}
           <Actions
@@ -879,11 +887,7 @@ function MachineCard({
               {MACHINE[machine.health] ?? machine.health}
             </span>
           </div>
-          <Note>
-            {localHost
-              ? machine.summary.replace(/\bas this machine\b/gi, `as ${localHost}`)
-              : machine.summary}
-          </Note>
+          <Note>{formatSummary(machine.summary, localHost)}</Note>
         </div>
       </div>
       {facts.length > 0 ? (
@@ -943,6 +947,7 @@ export function TackroomTab() {
   const load = useCallback(
     async (refresh: boolean) => {
       const id = ++latest.current;
+      if (refresh) setLogTails({});
       setIsLoading(true);
       try {
         // The server answers at once with what it has; when that is only
@@ -1179,8 +1184,9 @@ export function TackroomTab() {
   };
 
   const act = async (job: Job, verb: Verb) => {
+    const key = jobKey(job);
     const [, done] = VERB[verb];
-    setBusy(`${verb}:${jobKey(job)}`);
+    setBusy(`${verb}:${key}`);
     try {
       const result = await rpc.call("cron", {
         verb,
@@ -1188,8 +1194,17 @@ export function TackroomTab() {
         source: job.source,
         id: job.id,
       });
-      if (result.ok) toast.success(`${done} ${job.name}`);
-      else toast.error(`Could not ${verb} ${job.name}: ${result.message}`);
+      if (result.ok) {
+        toast.success(`${done} ${job.name}`);
+        setLogTails((prev) => {
+          if (!prev[key]) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      } else {
+        toast.error(`Could not ${verb} ${job.name}: ${result.message}`);
+      }
     } catch (cause) {
       toast.error(`Could not ${verb} ${job.name}: ${message(cause)}`);
     } finally {
@@ -1362,7 +1377,7 @@ export function TackroomTab() {
       key: `machine:${machine.host}`,
       health: machine.health,
       title: formatHost(machine.host, localHost),
-      detail: machine.summary,
+      detail: formatSummary(machine.summary, localHost),
       actions: blocked
         ? [
             { label: "Show changes", icon: "FileText", onClick: () => { setView("machines"); void showChanges(); } },
@@ -1425,18 +1440,19 @@ export function TackroomTab() {
 
   const jobHosts = [...new Set(jobs.map((j) => j.host))];
   const pausedJobs = jobs.filter((j) => j.health === "paused");
-  const filteredJobs = jobs.filter((job) => {
-    if (cronFilter === "bad") return job.health === "fail" || job.health === "warn";
-    if (cronFilter === "paused") return job.health === "paused";
-    if (cronFilter.startsWith("host:")) return job.host === cronFilter.slice(5);
-    return true;
-  });
   const cronFilters: [string, string, number][] = [
     ["all", "All", jobs.length],
     ...(badJobs.length > 0 ? [["bad", "Needs you", badJobs.length] as [string, string, number]] : []),
     ...jobHosts.map((h) => [`host:${h}`, formatHost(h, localHost), jobs.filter((j) => j.host === h).length] as [string, string, number]),
     ...(pausedJobs.length > 0 ? [["paused", "Paused", pausedJobs.length] as [string, string, number]] : []),
   ];
+  const activeFilter = cronFilters.some(([id]) => id === cronFilter) ? cronFilter : "all";
+  const filteredJobs = jobs.filter((job) => {
+    if (activeFilter === "bad") return job.health === "fail" || job.health === "warn";
+    if (activeFilter === "paused") return job.health === "paused";
+    if (activeFilter.startsWith("host:")) return job.host === activeFilter.slice(5);
+    return true;
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4 sm:p-6">
@@ -1608,7 +1624,7 @@ export function TackroomTab() {
                     className={cn(
                       "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                       TOUCH,
-                      cronFilter === id
+                      activeFilter === id
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-transparent text-muted-foreground hover:text-foreground",
                     )}
@@ -1619,7 +1635,11 @@ export function TackroomTab() {
                 ))}
               </div>
             ) : null}
-            {data.jobs !== null && filteredJobs.length === 0 ? <Note>No crons match this filter.</Note> : null}
+            {data.jobs !== null && jobs.length === 0 ? (
+              <Note>No crons found.</Note>
+            ) : data.jobs !== null && filteredJobs.length === 0 ? (
+              <Note>No crons match this filter.</Note>
+            ) : null}
             <div className="flex flex-col">
               {filteredJobs.map((job) => (
                 <JobRow

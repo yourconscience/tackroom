@@ -370,13 +370,14 @@ export default async function plugin(bb: BbPluginApi) {
     return dashSchema.parse(JSON.parse(ran.stdout));
   }
 
-  // The jobs of the last collect. An action runs only on one of them, as the
-  // dash runs a job only while it is still in the last scan. Only a collect
-  // of the current generation sets them: one that started before an action
-  // must not bring back the verbs from before it.
+  // The jobs of the last collect and the host they came from. An action runs
+  // only on one of them, as the dash runs a job only while it is still in the
+  // last scan. Only a collect of the current generation sets them: one that
+  // started before an action must not bring back the verbs from before it.
   let scanned: Job[] = [];
+  let scannedHostId: string | null = null;
 
-  async function readJobs(started: number) {
+  async function readJobs(started: number, primaryHostId: string | null) {
     try {
       const ran = await tackroom(["cron", "collect"], 240_000);
       if (ran.exitCode !== 0) throw new Error(lastLine(ran));
@@ -384,12 +385,18 @@ export default async function plugin(bb: BbPluginApi) {
         .object({ jobs: z.array(collectedJobSchema).nullish() })
         .parse(JSON.parse(ran.stdout));
       const jobs = (collected.jobs ?? []).map(toJob);
-      if (generation === started) scanned = jobs;
+      if (generation === started) {
+        scanned = jobs;
+        scannedHostId = primaryHostId;
+      }
 
       return jobs;
     } catch (error) {
       // The tab shows no jobs then, so none takes an action.
-      if (generation === started) scanned = [];
+      if (generation === started) {
+        scanned = [];
+        scannedHostId = null;
+      }
       throw error;
     }
   }
@@ -421,13 +428,19 @@ export default async function plugin(bb: BbPluginApi) {
     }
   }
 
+  let cachedHostId: string | null = null;
   let cachedHostName = "";
 
   async function readHostName(primaryHostId: string | null): Promise<string> {
-    if (cachedHostName) return cachedHostName;
-    if (primaryHostId === null) return "";
+    if (primaryHostId === null) {
+      cachedHostId = null;
+      cachedHostName = "";
+      return "";
+    }
+    if (cachedHostId === primaryHostId && cachedHostName) return cachedHostName;
     try {
       const res = await host.call("info", null, { hostId: primaryHostId, timeoutMs: 5_000 });
+      cachedHostId = primaryHostId;
       cachedHostName = res.hostName.trim();
       return cachedHostName;
     } catch {
@@ -439,7 +452,7 @@ export default async function plugin(bb: BbPluginApi) {
     const { primaryHostId } = await bb.sdk.system.config();
     const [dash, jobs, cliErrors, localHostName] = await Promise.allSettled([
       readDash(),
-      readJobs(started),
+      readJobs(started, primaryHostId),
       readCliErrors(),
       readHostName(primaryHostId),
     ]);
@@ -457,20 +470,20 @@ export default async function plugin(bb: BbPluginApi) {
     };
   }
 
-  // One load at a time serves every tab that asks while it runs. The last
-  // answer is kept, on disk too, and shown at once: as it is for a minute,
-  // after that marked as updating while a new load runs. Refresh skips the
-  // minute. A sync or an action starts a new generation:
-  // what loaded before it is shown only as updating, never as current.
+  // One load at a time serves every view that asks while it runs. The last
+  // answer is kept, on disk too, and shown at once: as it is for five minutes
+  // (when the primary host matches), after that marked as updating while a new
+  // load runs. Refresh skips the TTL. A sync or an action starts a new
+  // generation: what loaded before it is shown only as updating, never as current.
   const KEY = "overview";
   let generation = 0;
-  let cached: { at: number; generation: number; value: Overview } | null = null;
+  let cached: { at: number; generation: number; hostId: string | null; value: Overview } | null = null;
   let running: Promise<Overview> | null = null;
 
   const saved = overviewSchema.safeParse(
     await bb.storage.kv.get(KEY).catch(() => undefined),
   );
-  if (saved.success) cached = { at: 0, generation: -1, value: saved.data };
+  if (saved.success) cached = { at: 0, generation: -1, hostId: saved.data.hostId, value: saved.data };
 
   function start(): Promise<Overview> {
     if (running) return running;
@@ -478,7 +491,7 @@ export default async function plugin(bb: BbPluginApi) {
     const promise = load(started)
       .then((value) => {
         if (generation === started) {
-          cached = { at: Date.now(), generation: started, value };
+          cached = { at: Date.now(), generation: started, hostId: value.hostId, value };
           bb.storage.kv.set(KEY, value).catch(() => {});
         }
 
@@ -493,15 +506,18 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   async function overview(refresh: boolean, wait: boolean): Promise<Overview> {
+    const { primaryHostId } = await bb.sdk.system.config();
+    const sameHost = cached?.hostId === primaryHostId;
     if (
       !refresh &&
       !(wait && running) &&
+      sameHost &&
       cached?.generation === generation &&
       Date.now() - cached.at <= FRESH_MS
     )
       return cached.value;
     const loading = start();
-    if (wait || cached === null) return loading;
+    if (wait || cached === null || !sameHost) return loading;
     loading.catch(() => {});
 
     return { ...cached.value, updating: true };
@@ -511,6 +527,7 @@ export default async function plugin(bb: BbPluginApi) {
     generation += 1;
     running = null;
     scanned = [];
+    scannedHostId = null;
   }
 
   // Warm the answer when bb starts, so the first tab opened has it.
@@ -847,15 +864,18 @@ export default async function plugin(bb: BbPluginApi) {
     },
 
     logTail: async ({ host: jobHost, source, id, lines }) => {
+      const { primaryHostId } = await bb.sdk.system.config();
+      if (primaryHostId === null)
+        throw new Error("bb has no machine of its own to read logs on");
+      if (scannedHostId !== primaryHostId) {
+        throw new Error("The bb host changed since the last scan. Refresh and try again.");
+      }
       const job = scanned.find(
         (j) => j.host === jobHost && j.source === source && j.id === id,
       );
       if (!job || job.host !== "local" || !job.log) {
         throw new Error(`No local log file recorded for ${id} in the last scan.`);
       }
-      const { primaryHostId } = await bb.sdk.system.config();
-      if (primaryHostId === null)
-        throw new Error("bb has no machine of its own to read logs on");
       const tail = await host.call(
         "tail",
         { path: job.log, lines: lines ?? 30 },
